@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 import {
   getProcessLabel,
   type RecentCoffeeSummary,
@@ -8,18 +9,31 @@ import { ScaClassificationBadge } from './ScaClassificationBadge.js';
 
 interface EmptyHubViewProps {
   recentCoffees: RecentCoffeeSummary[];
+  webViewMode: 'inline' | 'expanded';
   onStartCreateCoffee: () => void;
+  onToggleExpand: (e: MouseEvent<HTMLButtonElement>) => void;
 }
 
 export function EmptyHubView({
   recentCoffees,
+  webViewMode,
   onStartCreateCoffee,
+  onToggleExpand,
 }: EmptyHubViewProps) {
   return (
     <div className="space-y-4">
       <section className="rounded-2xl border border-[#e7ddd2] bg-white p-5 shadow-xs">
-        <div className="text-xs font-bold uppercase tracking-wider text-[#9a4a16]">
-          Protocolo Oficial SCA
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-bold uppercase tracking-wider text-[#9a4a16]">
+            Protocolo Oficial SCA
+          </div>
+          <button
+            type="button"
+            onClick={onToggleExpand}
+            className="min-h-[34px] rounded-lg border border-[#dfd2c3] bg-[#faf6f1] px-2.5 py-1 text-xs font-medium text-[#4a3428] hover:bg-[#f2e8dc] transition-colors"
+          >
+            {webViewMode === 'expanded' ? 'Reduzir' : 'Tela cheia'}
+          </button>
         </div>
         <h1 className="mt-1 text-xl font-extrabold text-[#261710]">
           Avaliação Sensorial Comunitária de Cafés

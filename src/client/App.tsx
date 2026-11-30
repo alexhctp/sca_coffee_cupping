@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatScore } from '@shared/domain/scaCalculator.js';
 import { useCoffeePost } from './hooks/useCoffeePost.js';
 import { CoffeeHeaderCard } from './components/CoffeeHeaderCard.js';
@@ -11,6 +11,40 @@ import { EmptyHubView } from './components/EmptyHubView.js';
 
 type ActiveTab = 'overview' | 'evaluate' | 'community' | 'new_coffee';
 type ChartView = 'radar' | 'bars';
+
+const UI_STATE_STORAGE_KEY = 'sca_ui_nav_state';
+
+function readStoredNavState(): { activeTab: ActiveTab; hubShowCreate: boolean } {
+  try {
+    const raw = window.sessionStorage.getItem(UI_STATE_STORAGE_KEY);
+    if (!raw) return { activeTab: 'overview', hubShowCreate: false };
+    const parsed = JSON.parse(raw) as Partial<{
+      activeTab: ActiveTab;
+      hubShowCreate: boolean;
+    }>;
+    const validTabs: ActiveTab[] = ['overview', 'evaluate', 'community', 'new_coffee'];
+    return {
+      activeTab:
+        parsed.activeTab && validTabs.includes(parsed.activeTab)
+          ? parsed.activeTab
+          : 'overview',
+      hubShowCreate: Boolean(parsed.hubShowCreate),
+    };
+  } catch {
+    return { activeTab: 'overview', hubShowCreate: false };
+  }
+}
+
+function writeStoredNavState(activeTab: ActiveTab, hubShowCreate: boolean): void {
+  try {
+    window.sessionStorage.setItem(
+      UI_STATE_STORAGE_KEY,
+      JSON.stringify({ activeTab, hubShowCreate })
+    );
+  } catch {
+    // Ignora caso o webview restrinja sessionStorage
+  }
+}
 
 export function App() {
   const {
@@ -29,81 +63,116 @@ export function App() {
     createCoffee,
   } = useCoffeePost();
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(
+    () => readStoredNavState().activeTab
+  );
   const [chartView, setChartView] = useState<ChartView>('radar');
-  const [hubShowCreate, setHubShowCreate] = useState(false);
+  const [hubShowCreate, setHubShowCreate] = useState<boolean>(
+    () => readStoredNavState().hubShowCreate
+  );
+  const scrollShellRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    writeStoredNavState(activeTab, hubShowCreate);
+  }, [activeTab, hubShowCreate]);
+
+  useEffect(() => {
+    scrollShellRef.current?.scrollTo({ top: 0 });
+  }, [activeTab, hubShowCreate]);
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-3xl p-4">
-        <div className="space-y-3 animate-pulse">
-          <div className="h-28 rounded-2xl bg-[#efe5d8]" />
-          <div className="h-10 rounded-xl bg-[#efe5d8]" />
-          <div className="h-64 rounded-2xl bg-[#efe5d8]" />
-        </div>
-      </main>
+      <div ref={scrollShellRef} className="app-scroll-shell">
+        <main className="mx-auto max-w-3xl p-4 pb-10">
+          <div className="space-y-3 animate-pulse">
+            <div className="h-28 rounded-2xl bg-[#efe5d8]" />
+            <div className="h-10 rounded-xl bg-[#efe5d8]" />
+            <div className="h-64 rounded-2xl bg-[#efe5d8]" />
+          </div>
+        </main>
+      </div>
     );
   }
 
   if (error || !data) {
     return (
-      <main className="mx-auto max-w-3xl p-4">
-        <div
-          role="alert"
-          className="rounded-2xl border border-red-300 bg-red-50 p-5 text-center"
-        >
-          <p className="text-sm font-bold text-red-900">
-            Não foi possível carregar o aplicativo SCA
-          </p>
-          <p className="mt-1 text-xs text-red-800">{error ?? 'Erro desconhecido.'}</p>
-          <button
-            type="button"
-            onClick={() => void reload()}
-            className="mt-3 min-h-[42px] rounded-xl bg-red-700 px-4 py-2 text-xs font-bold text-white hover:bg-red-600"
+      <div ref={scrollShellRef} className="app-scroll-shell">
+        <main className="mx-auto max-w-3xl p-4 pb-10">
+          <div
+            role="alert"
+            className="rounded-2xl border border-red-300 bg-red-50 p-5 text-center"
           >
-            Tentar novamente
-          </button>
-        </div>
-      </main>
+            <p className="text-sm font-bold text-red-900">
+              Não foi possível carregar o aplicativo SCA
+            </p>
+            <p className="mt-1 text-xs text-red-800">{error ?? 'Erro desconhecido.'}</p>
+            <button
+              type="button"
+              onClick={() => void reload()}
+              className="mt-3 min-h-[42px] rounded-xl bg-red-700 px-4 py-2 text-xs font-bold text-white hover:bg-red-600"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        </main>
+      </div>
     );
   }
 
   // Post Hub (sem café vinculado ainda)
   if (!data.coffee) {
     return (
-      <main className="mx-auto max-w-3xl p-3 sm:p-4">
-        <div aria-live="polite" className="visually-hidden">
-          {statusMessage ?? ''}
-        </div>
-        {hubShowCreate ? (
-          <div className="space-y-3">
-            <button
-              type="button"
-              onClick={() => setHubShowCreate(false)}
-              className="text-xs font-semibold text-[#9a4a16] hover:underline"
-            >
-              ← Voltar para a tela inicial
-            </button>
-            <NewCoffeeForm
-              isAuthenticated={data.currentUser.isAuthenticated}
-              submitting={submitting}
-              onCreateCoffee={createCoffee}
-            />
+      <div ref={scrollShellRef} className="app-scroll-shell">
+        <main className="mx-auto max-w-3xl p-3 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:p-4 sm:pb-10">
+          <div aria-live="polite" className="visually-hidden">
+            {statusMessage ?? ''}
           </div>
-        ) : (
-          <EmptyHubView
-            recentCoffees={data.recentCoffees}
-            onStartCreateCoffee={() => setHubShowCreate(true)}
-          />
-        )}
-      </main>
+          {hubShowCreate ? (
+            <div className="space-y-3">
+              <div className="sticky top-0 z-10 -mx-3 flex items-center justify-between gap-2 border-b border-[#e7ddd2] bg-[#faf6f1]/95 px-3 py-2 backdrop-blur-xs sm:-mx-4 sm:px-4">
+                <button
+                  type="button"
+                  onClick={() => setHubShowCreate(false)}
+                  className="min-h-[36px] rounded-lg px-1 text-xs font-semibold text-[#9a4a16] hover:underline"
+                >
+                  ← Voltar para a tela inicial
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) =>
+                    toggleExpandedMode(e.nativeEvent, 'Cadastrar Novo Café')
+                  }
+                  className="min-h-[34px] rounded-lg border border-[#dfd2c3] bg-white px-2.5 py-1 text-xs font-medium text-[#4a3428] hover:bg-[#f2e8dc] transition-colors"
+                >
+                  {webViewMode === 'expanded' ? 'Reduzir' : 'Tela cheia'}
+                </button>
+              </div>
+              <NewCoffeeForm
+                isAuthenticated={data.currentUser.isAuthenticated}
+                submitting={submitting}
+                onCreateCoffee={createCoffee}
+              />
+            </div>
+          ) : (
+            <EmptyHubView
+              recentCoffees={data.recentCoffees}
+              webViewMode={webViewMode}
+              onStartCreateCoffee={() => setHubShowCreate(true)}
+              onToggleExpand={(e) =>
+                toggleExpandedMode(e.nativeEvent, 'Avaliação Sensorial SCA')
+              }
+            />
+          )}
+        </main>
+      </div>
     );
   }
 
   const totalEvals = data.aggregate?.totalEvaluations ?? 0;
 
   return (
-    <main className="mx-auto max-w-3xl space-y-3 p-3 sm:p-4">
+    <div ref={scrollShellRef} className="app-scroll-shell">
+      <main className="mx-auto max-w-3xl space-y-3 p-3 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:p-4 sm:pb-10">
       <div aria-live="polite" className="visually-hidden">
         {statusMessage ?? ''}
       </div>
@@ -320,6 +389,7 @@ export function App() {
           onCreateCoffee={createCoffee}
         />
       )}
-    </main>
+      </main>
+    </div>
   );
 }

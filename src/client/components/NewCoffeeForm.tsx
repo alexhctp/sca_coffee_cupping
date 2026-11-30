@@ -1,0 +1,552 @@
+import { useId, useRef, useState, type FormEvent } from 'react';
+import {
+  BREW_METHOD_OPTIONS,
+  COFFEE_PROCESS_OPTIONS,
+  DEFAULT_SCA_ATTRIBUTES,
+  DEFAULT_SCA_DEFECTS,
+  ROAST_LEVEL_OPTIONS,
+  SCA_ATTRIBUTES,
+  type BrewMethod,
+  type CoffeeProcess,
+  type RoastLevel,
+  type ScaAttributes,
+  type ScaDefects,
+} from '@shared/types/sca.js';
+import type { CreateCoffeeRequest, CreateCoffeeResponse } from '@shared/types/api.js';
+import {
+  calculateScaScore,
+  formatScore,
+  validateCoffeeSampleInput,
+} from '@shared/domain/scaCalculator.js';
+import { safeNavigateTo } from '../hooks/useCoffeePost.js';
+import { ScaAttributeInput } from './ScaAttributeInput.js';
+import { ScaClassificationBadge } from './ScaClassificationBadge.js';
+
+interface NewCoffeeFormProps {
+  isAuthenticated: boolean;
+  submitting: boolean;
+  onCreateCoffee: (input: CreateCoffeeRequest) => Promise<CreateCoffeeResponse>;
+}
+
+export function NewCoffeeForm({
+  isAuthenticated,
+  submitting,
+  onCreateCoffee,
+}: NewCoffeeFormProps) {
+  const headingId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const [name, setName] = useState('');
+  const [roasterOrProducer, setRoasterOrProducer] = useState('');
+  const [originRegion, setOriginRegion] = useState('');
+  const [variety, setVariety] = useState('');
+  const [process, setProcess] = useState<CoffeeProcess>('natural');
+  const [processCustom, setProcessCustom] = useState('');
+  const [roastLevel, setRoastLevel] = useState<RoastLevel>('media_clara');
+  const [brewMethod, setBrewMethod] = useState<BrewMethod>('cupping_sca');
+  const [brewMethodCustom, setBrewMethodCustom] = useState('');
+  const [description, setDescription] = useState('');
+
+  const [includeInitialEval, setIncludeInitialEval] = useState(false);
+  const [attributes, setAttributes] = useState<ScaAttributes>({
+    ...DEFAULT_SCA_ATTRIBUTES,
+  });
+  const [defects, setDefects] = useState<ScaDefects>({ ...DEFAULT_SCA_DEFECTS });
+  const [tastingNotes, setTastingNotes] = useState('');
+
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [createdResult, setCreatedResult] = useState<CreateCoffeeResponse | null>(
+    null
+  );
+
+  const initialScore = calculateScaScore(attributes, defects);
+
+  if (!isAuthenticated) {
+    return (
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+        <p className="font-semibold">Faça login no Reddit para cadastrar cafés</p>
+        <p className="mt-1 text-xs text-amber-900">
+          Ao cadastrar um café, o app publica automaticamente um novo post interativo SCA neste subreddit.
+        </p>
+      </div>
+    );
+  }
+
+  if (createdResult) {
+    return (
+      <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5 text-center space-y-3">
+        <div className="text-2xl" aria-hidden="true">
+          ☕
+        </div>
+        <h2 className="text-base font-bold text-emerald-950">
+          Café cadastrado com sucesso!
+        </h2>
+        <p className="text-xs text-emerald-900">
+          O post interativo de <strong>{createdResult.coffee.name}</strong> foi publicado no subreddit
+          {createdResult.postedAs === 'APP'
+            ? ` (creditando u/${createdResult.coffee.createdByUsername}).`
+            : ' na sua conta.'}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => safeNavigateTo(createdResult.postUrl)}
+            className="min-h-[44px] rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-600"
+          >
+            Abrir post do café
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCreatedResult(null);
+              setName('');
+              setRoasterOrProducer('');
+              setOriginRegion('');
+              setVariety('');
+              setDescription('');
+              setTastingNotes('');
+              setIncludeInitialEval(false);
+            }}
+            className="min-h-[44px] rounded-xl border border-emerald-300 bg-white px-4 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+          >
+            Cadastrar outro café
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    const samplePayload = {
+      name,
+      roasterOrProducer,
+      originRegion,
+      variety,
+      process,
+      ...(process === 'outro' ? { processCustom } : {}),
+      roastLevel,
+      brewMethod,
+      ...(brewMethod === 'outro' ? { brewMethodCustom } : {}),
+      ...(description.trim() ? { description: description.trim() } : {}),
+    };
+
+    const validation = validateCoffeeSampleInput(samplePayload);
+    if (!validation.ok) {
+      setErrorMsg(validation.errors.join(' '));
+      const firstInvalid = formRef.current?.querySelector<HTMLElement>(
+        ':invalid, input[required]'
+      );
+      firstInvalid?.focus();
+      return;
+    }
+
+    try {
+      const created = await onCreateCoffee({
+        coffee: validation.value,
+        ...(includeInitialEval
+          ? {
+              initialEvaluation: {
+                attributes,
+                defects,
+                ...(tastingNotes.trim()
+                  ? { tastingNotes: tastingNotes.trim() }
+                  : {}),
+              },
+            }
+          : {}),
+      });
+      setCreatedResult(created);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Erro ao criar post do café.'
+      );
+    }
+  };
+
+  return (
+    <form
+      ref={formRef}
+      onSubmit={handleSubmit}
+      aria-labelledby={headingId}
+      className="space-y-4"
+    >
+      <div>
+        <h2 id={headingId} className="text-base font-bold text-[#261710]">
+          Cadastrar Novo Café no Subreddit
+        </h2>
+        <p className="mt-0.5 text-xs text-[#6c584c]">
+          Preencha os metadados da amostra. Um novo post interativo SCA será criado automaticamente para a comunidade avaliar.
+        </p>
+      </div>
+
+      {errorMsg && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-900"
+        >
+          <span role="img" aria-label="Erro">
+            ⚠️
+          </span>{' '}
+          {errorMsg}
+        </div>
+      )}
+
+      <fieldset className="space-y-3 rounded-2xl border border-[#e7ddd2] bg-white p-3.5">
+        <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-[#7a6457]">
+          Metadados da Amostra
+        </legend>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="coffee-name"
+              className="block text-xs font-semibold text-[#261710]"
+            >
+              Nome do café <span aria-hidden="true">*</span>
+            </label>
+            <input
+              id="coffee-name"
+              name="name"
+              type="text"
+              required
+              minLength={2}
+              maxLength={120}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Ex.: Sítio Baixadão Lote 04"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="coffee-roaster"
+              className="block text-xs font-semibold text-[#261710]"
+            >
+              Torrefação / Produtor <span aria-hidden="true">*</span>
+            </label>
+            <input
+              id="coffee-roaster"
+              name="roasterOrProducer"
+              type="text"
+              required
+              minLength={2}
+              maxLength={100}
+              value={roasterOrProducer}
+              onChange={(e) => setRoasterOrProducer(e.target.value)}
+              placeholder="Ex.: Torra Artesanal MG"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="coffee-origin"
+              className="block text-xs font-semibold text-[#261710]"
+            >
+              Origem / Região <span aria-hidden="true">*</span>
+            </label>
+            <input
+              id="coffee-origin"
+              name="originRegion"
+              type="text"
+              required
+              minLength={2}
+              maxLength={100}
+              value={originRegion}
+              onChange={(e) => setOriginRegion(e.target.value)}
+              placeholder="Ex.: Mantiqueira de Minas, MG"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="coffee-variety"
+              className="block text-xs font-semibold text-[#261710]"
+            >
+              Variedade <span aria-hidden="true">*</span>
+            </label>
+            <input
+              id="coffee-variety"
+              name="variety"
+              type="text"
+              required
+              minLength={2}
+              maxLength={80}
+              value={variety}
+              onChange={(e) => setVariety(e.target.value)}
+              placeholder="Ex.: Bourbon Amarelo, Catuaí, Gesha"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="coffee-process"
+              className="block text-xs font-semibold text-[#261710]"
+            >
+              Processo <span aria-hidden="true">*</span>
+            </label>
+            <select
+              id="coffee-process"
+              name="process"
+              required
+              value={process}
+              onChange={(e) => setProcess(e.target.value as CoffeeProcess)}
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
+            >
+              {COFFEE_PROCESS_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            {process === 'outro' && (
+              <input
+                type="text"
+                name="processCustom"
+                required
+                minLength={2}
+                maxLength={60}
+                value={processCustom}
+                onChange={(e) => setProcessCustom(e.target.value)}
+                placeholder="Descreva o processo (ex.: Maceração Carbônica)"
+                aria-label="Descrição do processo customizado"
+                className="mt-2 min-h-[42px] w-full rounded-xl border border-[#d6c7b7] bg-white px-3 py-2 text-sm"
+              />
+            )}
+          </div>
+
+          <div>
+            <label
+              htmlFor="coffee-roast"
+              className="block text-xs font-semibold text-[#261710]"
+            >
+              Nível de torra <span aria-hidden="true">*</span>
+            </label>
+            <select
+              id="coffee-roast"
+              name="roastLevel"
+              required
+              value={roastLevel}
+              onChange={(e) => setRoastLevel(e.target.value as RoastLevel)}
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
+            >
+              {ROAST_LEVEL_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="coffee-method"
+              className="block text-xs font-semibold text-[#261710]"
+            >
+              Método de preparo / prova <span aria-hidden="true">*</span>
+            </label>
+            <select
+              id="coffee-method"
+              name="brewMethod"
+              required
+              value={brewMethod}
+              onChange={(e) => setBrewMethod(e.target.value as BrewMethod)}
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
+            >
+              {BREW_METHOD_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            {brewMethod === 'outro' && (
+              <input
+                type="text"
+                name="brewMethodCustom"
+                required
+                minLength={2}
+                maxLength={60}
+                value={brewMethodCustom}
+                onChange={(e) => setBrewMethodCustom(e.target.value)}
+                placeholder="Descreva o método (ex.: Kalita Wave, Chemex)"
+                aria-label="Descrição do método customizado"
+                className="mt-2 min-h-[42px] w-full rounded-xl border border-[#d6c7b7] bg-white px-3 py-2 text-sm"
+              />
+            )}
+          </div>
+
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="coffee-desc"
+              className="block text-xs font-semibold text-[#261710]"
+            >
+              Observações da amostra (opcional)
+            </label>
+            <textarea
+              id="coffee-desc"
+              name="description"
+              rows={2}
+              maxLength={500}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Altitude, safra, notas do produtor, data da torra..."
+              className="mt-1 w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
+            />
+          </div>
+        </div>
+      </fieldset>
+
+      <div className="rounded-2xl border border-[#e7ddd2] bg-white p-3.5">
+        <div className="flex items-center gap-2.5">
+          <input
+            id="include-initial-eval"
+            type="checkbox"
+            checked={includeInitialEval}
+            onChange={(e) => setIncludeInitialEval(e.target.checked)}
+            className="h-4 w-4 rounded"
+          />
+          <label
+            htmlFor="include-initial-eval"
+            className="text-sm font-semibold text-[#261710]"
+          >
+            Já incluir minha avaliação SCA neste cadastro
+          </label>
+        </div>
+
+        {includeInitialEval && (
+          <div className="mt-3 space-y-3 border-t border-[#efe5d8] pt-3">
+            <div className="flex items-center justify-between rounded-xl bg-[#faf6f1] px-3 py-2">
+              <span className="text-xs font-semibold text-[#5d493e]">
+                Prévia da sua nota inicial:
+              </span>
+              <div className="flex items-center gap-2">
+                <ScaClassificationBadge
+                  classification={initialScore.classification}
+                  label={initialScore.classificationLabel}
+                  size="sm"
+                />
+                <span className="text-base font-extrabold tabular-nums text-[#261710]">
+                  {formatScore(initialScore.finalScore)}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {SCA_ATTRIBUTES.map((def) => (
+                <ScaAttributeInput
+                  key={def.key}
+                  definition={def}
+                  value={attributes[def.key]}
+                  disabled={submitting}
+                  onChange={(val) =>
+                    setAttributes((prev) => ({ ...prev, [def.key]: val }))
+                  }
+                />
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="flex items-center justify-between rounded-xl bg-[#faf6f1] px-2.5 py-2">
+                <span>Defeito leve (−2)</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDefects((d) => ({
+                        ...d,
+                        taintCups: Math.max(0, d.taintCups - 1),
+                      }))
+                    }
+                    className="h-7 w-7 rounded border border-[#d6c7b7] bg-white font-bold"
+                  >
+                    −
+                  </button>
+                  <span className="w-5 text-center font-bold">{defects.taintCups}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDefects((d) => ({
+                        ...d,
+                        taintCups: Math.min(20, d.taintCups + 1),
+                      }))
+                    }
+                    className="h-7 w-7 rounded border border-[#d6c7b7] bg-white font-bold"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl bg-[#faf6f1] px-2.5 py-2">
+                <span>Defeito grave (−4)</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDefects((d) => ({
+                        ...d,
+                        faultCups: Math.max(0, d.faultCups - 1),
+                      }))
+                    }
+                    className="h-7 w-7 rounded border border-[#d6c7b7] bg-white font-bold"
+                  >
+                    −
+                  </button>
+                  <span className="w-5 text-center font-bold">{defects.faultCups}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDefects((d) => ({
+                        ...d,
+                        faultCups: Math.min(20, d.faultCups + 1),
+                      }))
+                    }
+                    className="h-7 w-7 rounded border border-[#d6c7b7] bg-white font-bold"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="initial-tasting-notes"
+                className="block text-xs font-semibold text-[#261710]"
+              >
+                Suas notas sensoriais (opcional)
+              </label>
+              <textarea
+                id="initial-tasting-notes"
+                rows={2}
+                maxLength={400}
+                value={tastingNotes}
+                onChange={(e) => setTastingNotes(e.target.value)}
+                placeholder="Ex.: Notas florais de jasmim, pêssego e acidez vibrante."
+                className="mt-1 w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="flex justify-end">
+        <button
+          type="submit"
+          disabled={submitting}
+          className="min-h-[46px] w-full rounded-xl bg-[#9a4a16] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#7f3b10] disabled:opacity-50 sm:w-auto transition-colors"
+        >
+          {submitting
+            ? 'Publicando post no Reddit...'
+            : 'Publicar Café no Subreddit'}
+        </button>
+      </div>
+    </form>
+  );
+}

@@ -1,4 +1,9 @@
 import {
+  DEFAULT_LOCALE,
+  getTranslations,
+  type Locale,
+} from '../../shared/i18n/index.js';
+import {
   getBrewMethodLabel,
   getProcessLabel,
   getRoastLevelLabel,
@@ -40,27 +45,33 @@ function resolvePostUrl(subredditName: string, post: SubmittedPostLike): string 
   return buildRedditPostUrl(subredditName, post.id);
 }
 
-export function buildCoffeePostTitle(sample: CoffeeSampleInput): string {
-  const base = `☕ ${sample.name} — ${sample.roasterOrProducer} | Avaliação SCA`;
+export function buildCoffeePostTitle(
+  sample: CoffeeSampleInput,
+  locale: Locale = DEFAULT_LOCALE
+): string {
+  const { coffeeTitleSuffix } = getTranslations(locale).server.posts;
+  const base = `☕ ${sample.name} — ${sample.roasterOrProducer} | ${coffeeTitleSuffix}`;
   return base.length <= 290 ? base : `${base.slice(0, 287)}...`;
 }
 
 export function buildCoffeeUgcText(
   sample: CoffeeSampleInput,
-  authorUsername: string
+  authorUsername: string,
+  locale: Locale = DEFAULT_LOCALE
 ): string {
+  const p = getTranslations(locale).server.posts;
   const parts = [
-    `Café: ${sample.name}`,
-    `Torrefação/Produtor: ${sample.roasterOrProducer}`,
-    `Origem: ${sample.originRegion}`,
-    `Variedade: ${sample.variety}`,
-    `Processo: ${getProcessLabel(sample.process, sample.processCustom)}`,
-    `Torra: ${getRoastLevelLabel(sample.roastLevel)}`,
-    `Método: ${getBrewMethodLabel(sample.brewMethod, sample.brewMethodCustom)}`,
-    `Cadastrado por: u/${authorUsername}`,
+    `${p.ugcCoffee}: ${sample.name}`,
+    `${p.ugcRoaster}: ${sample.roasterOrProducer}`,
+    `${p.ugcOrigin}: ${sample.originRegion}`,
+    `${p.ugcVariety}: ${sample.variety}`,
+    `${p.ugcProcess}: ${getProcessLabel(sample.process, sample.processCustom, locale)}`,
+    `${p.ugcRoast}: ${getRoastLevelLabel(sample.roastLevel, locale)}`,
+    `${p.ugcMethod}: ${getBrewMethodLabel(sample.brewMethod, sample.brewMethodCustom, locale)}`,
+    `${p.ugcCreatedBy}: u/${authorUsername}`,
   ];
   if (sample.description) {
-    parts.push(`Observações: ${sample.description}`);
+    parts.push(`${p.ugcNotes}: ${sample.description}`);
   }
   return parts.join(' | ');
 }
@@ -81,9 +92,11 @@ export class RedditService {
     subredditName: string;
     sample: CoffeeSampleInput;
     authorUsername: string;
+    locale?: Locale;
   }): Promise<{ postId: string; postUrl: string; postedAs: 'USER' | 'APP' }> {
-    const title = buildCoffeePostTitle(params.sample);
-    const ugcText = buildCoffeeUgcText(params.sample, params.authorUsername);
+    const locale = params.locale ?? DEFAULT_LOCALE;
+    const title = buildCoffeePostTitle(params.sample, locale);
+    const ugcText = buildCoffeeUgcText(params.sample, params.authorUsername, locale);
     const postData = {
       kind: 'sca_coffee',
       coffeeName: params.sample.name.slice(0, 120),
@@ -108,7 +121,7 @@ export class RedditService {
       };
     } catch (userError) {
       console.warn(
-        '[RedditService] submitCustomPost(runAs: USER) indisponível, aplicando fallback para APP:',
+        '[RedditService] submitCustomPost(runAs: USER) unavailable, falling back to APP:',
         userError instanceof Error ? userError.message : String(userError)
       );
       const post = await this.reddit.submitCustomPost({
@@ -126,10 +139,13 @@ export class RedditService {
     }
   }
 
-  async createHubPost(subredditName: string): Promise<{ postId: string; postUrl: string }> {
+  async createHubPost(
+    subredditName: string,
+    locale: Locale = DEFAULT_LOCALE
+  ): Promise<{ postId: string; postUrl: string }> {
     const post = await this.reddit.submitCustomPost({
       subredditName,
-      title: '☕ Avaliação Sensorial SCA — Cadastre e avalie cafés especiais',
+      title: getTranslations(locale).server.posts.hubTitle,
       entry: 'default',
       runAs: 'APP',
       postData: { kind: 'sca_hub', version: 1 },

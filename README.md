@@ -1,51 +1,54 @@
 # SCA Coffee Cupping
 
-Aplicativo interativo para Reddit (**Devvit Web**) dedicado à avaliação sensorial de cafés especiais seguindo o protocolo da **SCA (Specialty Coffee Association)**.
+An interactive Reddit app (**Devvit Web**) for community specialty coffee sensory evaluation following the **SCA (Specialty Coffee Association)** cupping protocol.
 
-## Funcionalidades
+Available in **English (`en`)**, **Brazilian Portuguese (`pt-BR`)**, and **Spanish (`es`)**.
 
-- Criação de posts interativos de cafés para avaliação pela comunidade
-- Formulário de avaliação sensorial baseado nos atributos SCA com cálculo automático de pontuação e classificação
-- Visualização consolidada das notas da comunidade (gráfico radar, barras por atributo e lista de avaliações)
-- Armazenamento integrado via Redis do Devvit
+## Features
 
-## Tecnologias
+- Create interactive coffee posts for community cupping directly in your subreddit
+- Complete 10-attribute SCA cupping sheet (`6.00` to `10.00`, `0.25` step) with automatic defect deductions and score classification
+- Consolidated community sensory profile (radar chart, attribute bars, and expandable individual scores)
+- Multilingual support: moderators configure the subreddit default language (`en`, `pt-BR`, `es`) in app settings, and users can switch the UI language anytime via the header selector
+- Built-in persistence powered by Devvit Redis
+
+## Tech Stack
 
 - **Frontend:** React 19, TypeScript, Tailwind CSS, Vite
 - **Backend:** Express, `@devvit/web`, Redis
-- **Testes:** Vitest
+- **Testing:** Vitest
 
-## Como executar localmente
+## Local Development
 
-1. Instale as dependências:
+1. Install dependencies:
    ```bash
    npm install
    ```
 
-2. Crie seu arquivo de configuração local a partir do template:
+2. Create your local config file from the template:
    ```bash
    cp devvit.example.json devvit.json
    ```
-   Edite `devvit.json` com o nome do seu app Devvit e o seu subreddit de testes (`dev.subreddit`).
+   Edit `devvit.json` with your Devvit app name and test subreddit (`dev.subreddit`).
 
-3. Faça login na CLI do Devvit:
+3. Log in to the Devvit CLI:
    ```bash
    npm run login
    ```
 
-4. Inicie o ambiente de desenvolvimento (client, server e `devvit playtest`):
+4. Start the local dev workflow (client, server, and `devvit playtest`):
    ```bash
    npm run dev
    ```
 
-## Scripts disponíveis
+## Available Scripts
 
-- `npm run dev` — inicia build em modo watch e sessão `devvit playtest`
-- `npm run build` — gera os bundles de produção (`dist/client` e `dist/server`)
-- `npm run type-check` — executa verificação de tipos TypeScript
-- `npm test` — executa os testes unitários e de integração com Vitest
-- `npm run deploy` — gera o build de produção e faz upload para o Devvit
+- `npm run dev` — runs client/server builds in watch mode alongside `devvit playtest`
+- `npm run build` — builds production bundles (`dist/client` and `dist/server`)
+- `npm run type-check` — runs TypeScript type checking for client and server
+- `npm test` — runs unit and integration tests with Vitest
+- `npm run deploy` — builds production assets and uploads to Devvit
 
-## Licença
+## License
 
 BSD-3-Clause

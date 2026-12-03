@@ -2,7 +2,6 @@ import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import {
   DEFAULT_SCA_ATTRIBUTES,
   DEFAULT_SCA_DEFECTS,
-  SCA_ATTRIBUTES,
   SCA_FAULT_PENALTY,
   SCA_MAX_DEFECT_CUPS,
   SCA_TAINT_PENALTY,
@@ -11,7 +10,9 @@ import {
   type ScaEvaluation,
   type ScaEvaluationInput,
 } from '@shared/types/sca.js';
+import { getLocalizedScaAttributes } from '@shared/i18n/index.js';
 import { calculateScaScore, formatScore } from '@shared/domain/scaCalculator.js';
+import { useI18n } from '../i18n/I18nContext.js';
 import { ScaAttributeInput } from './ScaAttributeInput.js';
 import { ScaClassificationBadge } from './ScaClassificationBadge.js';
 
@@ -30,8 +31,13 @@ export function ScaEvaluationForm({
   onSubmit,
   onDelete,
 }: ScaEvaluationFormProps) {
+  const { locale, t } = useI18n();
   const formHeadingId = useId();
   const notesId = useId();
+  const localizedAttributes = useMemo(
+    () => getLocalizedScaAttributes(locale),
+    [locale]
+  );
 
   const [attributes, setAttributes] = useState<ScaAttributes>(() =>
     existingEvaluation ? { ...existingEvaluation.attributes } : { ...DEFAULT_SCA_ATTRIBUTES }
@@ -59,8 +65,8 @@ export function ScaEvaluationForm({
   }, [existingEvaluation]);
 
   const liveScore = useMemo(
-    () => calculateScaScore(attributes, defects),
-    [attributes, defects]
+    () => calculateScaScore(attributes, defects, locale),
+    [attributes, defects, locale]
   );
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -74,7 +80,7 @@ export function ScaEvaluationForm({
       });
     } catch (err) {
       setFormError(
-        err instanceof Error ? err.message : 'Erro ao salvar sua avaliação.'
+        err instanceof Error ? err.message : t.ui.evaluationForm.saveErrorFallback
       );
     }
   };
@@ -89,9 +95,9 @@ export function ScaEvaluationForm({
   if (!isAuthenticated) {
     return (
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-        <p className="font-semibold">Faça login no Reddit para avaliar</p>
+        <p className="font-semibold">{t.ui.evaluationForm.loginRequiredTitle}</p>
         <p className="mt-1 text-xs text-amber-900">
-          Cada membro autenticado pode enviar 1 avaliação SCA completa por café e editá-la quando quiser.
+          {t.ui.evaluationForm.loginRequiredDesc}
         </p>
       </div>
     );
@@ -106,8 +112,8 @@ export function ScaEvaluationForm({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={formHeadingId} className="text-sm font-bold text-[#261710]">
           {existingEvaluation
-            ? 'Editar sua planilha SCA'
-            : 'Preencher planilha sensorial SCA'}
+            ? t.ui.evaluationForm.editSheetTitle
+            : t.ui.evaluationForm.fillSheetTitle}
         </h2>
         <button
           type="button"
@@ -118,7 +124,7 @@ export function ScaEvaluationForm({
           }}
           className="text-xs font-medium text-[#9a4a16] underline-offset-2 hover:underline"
         >
-          Resetar para 8.00
+          {t.ui.evaluationForm.resetToEight}
         </button>
       </div>
 
@@ -127,7 +133,7 @@ export function ScaEvaluationForm({
           role="alert"
           className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-900"
         >
-          <span role="img" aria-label="Erro">
+          <span role="img" aria-label={t.ui.common.errorIconAria}>
             ⚠️
           </span>{' '}
           {formError}
@@ -136,11 +142,11 @@ export function ScaEvaluationForm({
 
       <fieldset className="space-y-2.5 border-0 p-0">
         <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-[#7a6457]">
-          10 Atributos Sensoriais (6.00 a 10.00 • passo 0.25)
+          {t.ui.evaluationForm.attributesLegend}
         </legend>
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {SCA_ATTRIBUTES.map((def) => (
+          {localizedAttributes.map((def) => (
             <ScaAttributeInput
               key={def.key}
               definition={def}
@@ -156,17 +162,17 @@ export function ScaEvaluationForm({
 
       <fieldset className="rounded-2xl border border-[#e7ddd2] bg-white p-3.5">
         <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-[#7a6457]">
-          Defeitos (Subtraídos da Nota Final)
+          {t.ui.evaluationForm.defectsLegend}
         </legend>
 
         <div className="mt-1 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="flex items-center justify-between rounded-xl border border-[#efe5d8] bg-[#faf6f1] px-3 py-2.5">
             <div>
               <p className="text-sm font-semibold text-[#261710]">
-                Defeito Leve (Taint)
+                {t.ui.evaluationForm.taintTitle}
               </p>
               <p className="text-xs text-[#6c584c]">
-                −{SCA_TAINT_PENALTY} pts por xícara
+                {t.ui.evaluationForm.ptsPerCup(SCA_TAINT_PENALTY)}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -174,7 +180,7 @@ export function ScaEvaluationForm({
                 type="button"
                 disabled={submitting || defects.taintCups <= 0}
                 onClick={() => adjustDefect('taintCups', -1)}
-                aria-label="Diminuir xícaras com defeito leve"
+                aria-label={t.ui.evaluationForm.decreaseTaintAria}
                 className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#dfd2c3] bg-white font-bold text-[#3d271d] disabled:opacity-40"
               >
                 −
@@ -186,7 +192,7 @@ export function ScaEvaluationForm({
                 type="button"
                 disabled={submitting || defects.taintCups >= SCA_MAX_DEFECT_CUPS}
                 onClick={() => adjustDefect('taintCups', 1)}
-                aria-label="Aumentar xícaras com defeito leve"
+                aria-label={t.ui.evaluationForm.increaseTaintAria}
                 className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#dfd2c3] bg-white font-bold text-[#3d271d] disabled:opacity-40"
               >
                 +
@@ -197,10 +203,10 @@ export function ScaEvaluationForm({
           <div className="flex items-center justify-between rounded-xl border border-[#efe5d8] bg-[#faf6f1] px-3 py-2.5">
             <div>
               <p className="text-sm font-semibold text-[#261710]">
-                Defeito Grave (Fault)
+                {t.ui.evaluationForm.faultTitle}
               </p>
               <p className="text-xs text-[#6c584c]">
-                −{SCA_FAULT_PENALTY} pts por xícara
+                {t.ui.evaluationForm.ptsPerCup(SCA_FAULT_PENALTY)}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -208,7 +214,7 @@ export function ScaEvaluationForm({
                 type="button"
                 disabled={submitting || defects.faultCups <= 0}
                 onClick={() => adjustDefect('faultCups', -1)}
-                aria-label="Diminuir xícaras com defeito grave"
+                aria-label={t.ui.evaluationForm.decreaseFaultAria}
                 className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#dfd2c3] bg-white font-bold text-[#3d271d] disabled:opacity-40"
               >
                 −
@@ -220,7 +226,7 @@ export function ScaEvaluationForm({
                 type="button"
                 disabled={submitting || defects.faultCups >= SCA_MAX_DEFECT_CUPS}
                 onClick={() => adjustDefect('faultCups', 1)}
-                aria-label="Aumentar xícaras com defeito grave"
+                aria-label={t.ui.evaluationForm.increaseFaultAria}
                 className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#dfd2c3] bg-white font-bold text-[#3d271d] disabled:opacity-40"
               >
                 +
@@ -235,10 +241,10 @@ export function ScaEvaluationForm({
           htmlFor={notesId}
           className="block text-sm font-semibold text-[#261710]"
         >
-          Notas sensoriais e observações (opcional)
+          {t.ui.evaluationForm.tastingNotesLabel}
         </label>
         <p className="mt-0.5 text-xs text-[#6c584c]">
-          Descreva aromas, sabores percebidos, receita ou temperatura de prova (até 400 caracteres).
+          {t.ui.evaluationForm.tastingNotesHelp}
         </p>
         <textarea
           id={notesId}
@@ -248,7 +254,7 @@ export function ScaEvaluationForm({
           disabled={submitting}
           value={tastingNotes}
           onChange={(e) => setTastingNotes(e.target.value)}
-          placeholder="Ex.: Chocolate meio amargo, melaço, acidez cítrica de laranja e corpo cremoso."
+          placeholder={t.ui.evaluationForm.tastingNotesPlaceholder}
           className="mt-2 w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm text-[#261710] placeholder:text-[#9c887b]"
         />
         <div className="mt-1 text-right text-[11px] tabular-nums text-[#7a6457]">
@@ -262,7 +268,7 @@ export function ScaEvaluationForm({
           <div className="flex items-center gap-3">
             <div>
               <div className="text-[10px] uppercase tracking-wider text-amber-200/80">
-                Nota Final SCA
+                {t.ui.evaluationForm.finalScoreLabel}
               </div>
               <div className="text-2xl font-extrabold leading-none tabular-nums">
                 {formatScore(liveScore.finalScore)}
@@ -271,14 +277,13 @@ export function ScaEvaluationForm({
             <div className="space-y-1">
               <ScaClassificationBadge
                 classification={liveScore.classification}
-                label={liveScore.classificationLabel}
                 size="sm"
               />
               <div className="text-[11px] tabular-nums text-amber-100/80">
-                Soma: {formatScore(liveScore.rawScore)}
+                {t.ui.evaluationForm.rawSumLabel} {formatScore(liveScore.rawScore)}
                 {liveScore.defectPenalty > 0
-                  ? ` − ${liveScore.defectPenalty} defeitos`
-                  : ' • Sem defeitos'}
+                  ? t.ui.evaluationForm.defectsCountSuffix(liveScore.defectPenalty)
+                  : t.ui.evaluationForm.noDefectsSuffix}
               </div>
             </div>
           </div>
@@ -291,13 +296,15 @@ export function ScaEvaluationForm({
                 onClick={() => setConfirmDelete(true)}
                 className="min-h-[42px] rounded-xl border border-red-400/50 px-3 py-2 text-xs font-semibold text-red-200 hover:bg-red-900/40"
               >
-                Remover
+                {t.ui.evaluationForm.remove}
               </button>
             )}
 
             {existingEvaluation && onDelete && confirmDelete && (
               <div className="flex items-center gap-1.5 rounded-xl bg-red-950/90 px-2.5 py-1.5">
-                <span className="text-xs text-red-100">Excluir nota?</span>
+                <span className="text-xs text-red-100">
+                  {t.ui.evaluationForm.deleteConfirmPrompt}
+                </span>
                 <button
                   type="button"
                   disabled={submitting}
@@ -307,13 +314,15 @@ export function ScaEvaluationForm({
                       setConfirmDelete(false);
                     } catch (err) {
                       setFormError(
-                        err instanceof Error ? err.message : 'Erro ao remover.'
+                        err instanceof Error
+                          ? err.message
+                          : t.ui.evaluationForm.removeErrorFallback
                       );
                     }
                   }}
                   className="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-red-500"
                 >
-                  Confirmar
+                  {t.ui.evaluationForm.confirm}
                 </button>
                 <button
                   type="button"
@@ -321,7 +330,7 @@ export function ScaEvaluationForm({
                   onClick={() => setConfirmDelete(false)}
                   className="rounded-lg px-2 py-1 text-xs text-red-200 hover:bg-red-900"
                 >
-                  Cancelar
+                  {t.ui.evaluationForm.cancel}
                 </button>
               </div>
             )}
@@ -332,10 +341,10 @@ export function ScaEvaluationForm({
               className="min-h-[42px] rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-500 disabled:opacity-50 transition-colors"
             >
               {submitting
-                ? 'Salvando...'
+                ? t.ui.evaluationForm.saving
                 : existingEvaluation
-                  ? 'Atualizar Avaliação'
-                  : 'Enviar Avaliação SCA'}
+                  ? t.ui.evaluationForm.updateEvaluation
+                  : t.ui.evaluationForm.submitEvaluation}
             </button>
           </div>
         </div>

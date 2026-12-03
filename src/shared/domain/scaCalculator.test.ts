@@ -49,35 +49,45 @@ describe('scaCalculator', () => {
   });
 
   describe('calculateScaScore e classifyScaScore', () => {
-    it('calcula soma exata sem defeitos e classifica corretamente nas fronteiras', () => {
+    it('calcula soma exata sem defeitos e classifica corretamente nas fronteiras em en, pt-BR e es', () => {
       expect(classifyScaScore(79.75)).toEqual({
         classification: 'not_specialty',
-        classificationLabel: 'Não Especial',
+        classificationLabel: 'Not Specialty',
       });
       expect(classifyScaScore(80)).toEqual({
         classification: 'very_good',
-        classificationLabel: 'Muito Bom',
+        classificationLabel: 'Very Good',
       });
       expect(classifyScaScore(84.99)).toEqual({
         classification: 'very_good',
-        classificationLabel: 'Muito Bom',
+        classificationLabel: 'Very Good',
       });
       expect(classifyScaScore(85)).toEqual({
         classification: 'excellent',
-        classificationLabel: 'Excelente',
+        classificationLabel: 'Excellent',
       });
       expect(classifyScaScore(89.99)).toEqual({
         classification: 'excellent',
-        classificationLabel: 'Excelente',
+        classificationLabel: 'Excellent',
       });
       expect(classifyScaScore(90)).toEqual({
         classification: 'outstanding',
-        classificationLabel: 'Excepcional',
+        classificationLabel: 'Outstanding',
       });
       expect(classifyScaScore(100)).toEqual({
         classification: 'outstanding',
-        classificationLabel: 'Excepcional',
+        classificationLabel: 'Outstanding',
       });
+
+      expect(classifyScaScore(79.75, 'pt-BR').classificationLabel).toBe('Não Especial');
+      expect(classifyScaScore(82, 'pt-BR').classificationLabel).toBe('Muito Bom');
+      expect(classifyScaScore(87, 'pt-BR').classificationLabel).toBe('Excelente');
+      expect(classifyScaScore(92, 'pt-BR').classificationLabel).toBe('Excepcional');
+
+      expect(classifyScaScore(79.75, 'es').classificationLabel).toBe('No Especial');
+      expect(classifyScaScore(82, 'es').classificationLabel).toBe('Muy Bueno');
+      expect(classifyScaScore(87, 'es').classificationLabel).toBe('Excelente');
+      expect(classifyScaScore(92, 'es').classificationLabel).toBe('Excepcional');
     });
 
     it('subtrai 2 pontos por defeito leve e 4 pontos por defeito grave', () => {
@@ -128,14 +138,30 @@ describe('scaCalculator', () => {
       }
     });
 
-    it('retorna erros detalhados quando há atributos ou defeitos inválidos', () => {
-      const outcome = validateScaEvaluationInput({
-        attributes: { ...DEFAULT_SCA_ATTRIBUTES, acidity: 8.1 },
-        defects: { taintCups: -1, faultCups: 1.5 },
-      });
-      expect(outcome.ok).toBe(false);
-      if (!outcome.ok) {
-        expect(outcome.errors.length).toBeGreaterThanOrEqual(3);
+    it('retorna erros detalhados localizados quando há atributos ou defeitos inválidos', () => {
+      const outcomeEn = validateScaEvaluationInput(
+        {
+          attributes: { ...DEFAULT_SCA_ATTRIBUTES, acidity: 8.1 },
+          defects: { taintCups: -1, faultCups: 1.5 },
+        },
+        'en'
+      );
+      expect(outcomeEn.ok).toBe(false);
+      if (!outcomeEn.ok) {
+        expect(outcomeEn.errors.length).toBeGreaterThanOrEqual(3);
+        expect(outcomeEn.errors[0]).toContain('Acidity must be between 6.00 and 10.00');
+      }
+
+      const outcomeEs = validateScaEvaluationInput(
+        {
+          attributes: { ...DEFAULT_SCA_ATTRIBUTES, body: 5.5 },
+          defects: { taintCups: 0, faultCups: 0 },
+        },
+        'es'
+      );
+      expect(outcomeEs.ok).toBe(false);
+      if (!outcomeEs.ok) {
+        expect(outcomeEs.errors[0]).toContain('Cuerpo debe estar entre 6.00 y 10.00');
       }
     });
   });

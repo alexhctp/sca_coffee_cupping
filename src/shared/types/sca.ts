@@ -1,3 +1,9 @@
+import {
+  DEFAULT_LOCALE,
+  getTranslations,
+  type Locale,
+} from '../i18n/index.js';
+
 export type CoffeeProcess =
   | 'natural'
   | 'cereja_descascado'
@@ -174,11 +180,7 @@ export type ScaClassificationCode =
   | 'excellent'
   | 'outstanding';
 
-export type ScaClassificationLabel =
-  | 'Não Especial'
-  | 'Muito Bom'
-  | 'Excelente'
-  | 'Excepcional';
+export type ScaClassificationLabel = string;
 
 export interface ScaScoreBreakdown {
   rawScore: number;
@@ -256,20 +258,31 @@ export interface RecentCoffeeSummary {
   createdAt: number;
 }
 
-export function getProcessLabel(process: CoffeeProcess, custom?: string): string {
+export function getProcessLabel(
+  process: CoffeeProcess,
+  custom?: string,
+  locale: Locale = DEFAULT_LOCALE
+): string {
   if (process === 'outro' && custom?.trim()) {
     return custom.trim();
   }
-  return COFFEE_PROCESS_OPTIONS.find((opt) => opt.value === process)?.label ?? process;
+  return getTranslations(locale).domain.processes[process] ?? process;
 }
 
-export function getRoastLevelLabel(roastLevel: RoastLevel): string {
-  return ROAST_LEVEL_OPTIONS.find((opt) => opt.value === roastLevel)?.label ?? roastLevel;
+export function getRoastLevelLabel(
+  roastLevel: RoastLevel,
+  locale: Locale = DEFAULT_LOCALE
+): string {
+  return getTranslations(locale).domain.roastLevels[roastLevel] ?? roastLevel;
 }
 
-export function getBrewMethodLabel(brewMethod: BrewMethod, custom?: string): string {
+export function getBrewMethodLabel(
+  brewMethod: BrewMethod,
+  custom?: string,
+  locale: Locale = DEFAULT_LOCALE
+): string {
   if (brewMethod === 'outro' && custom?.trim()) {
     return custom.trim();
   }
-  return BREW_METHOD_OPTIONS.find((opt) => opt.value === brewMethod)?.label ?? brewMethod;
+  return getTranslations(locale).domain.brewMethods[brewMethod] ?? brewMethod;
 }

@@ -1,7 +1,12 @@
 import { useId } from 'react';
-import { SCA_ATTRIBUTES, type ScaEvaluation } from '@shared/types/sca.js';
+import type { ScaEvaluation } from '@shared/types/sca.js';
 import type { EvaluationSortOption } from '@shared/types/api.js';
+import {
+  formatLocalizedDate,
+  getLocalizedScaAttributes,
+} from '@shared/i18n/index.js';
 import { formatScore } from '@shared/domain/scaCalculator.js';
+import { useI18n } from '../i18n/I18nContext.js';
 import { ScaClassificationBadge } from './ScaClassificationBadge.js';
 
 interface CommunityEvaluationsListProps {
@@ -11,50 +16,39 @@ interface CommunityEvaluationsListProps {
   onSortChange: (sort: EvaluationSortOption) => void;
 }
 
-function formatDatePtBr(epochMs: number): string {
-  try {
-    return new Intl.DateTimeFormat('pt-BR', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    }).format(new Date(epochMs));
-  } catch {
-    return '';
-  }
-}
-
 export function CommunityEvaluationsList({
   evaluations,
   currentUserId,
   sort,
   onSortChange,
 }: CommunityEvaluationsListProps) {
+  const { locale, t } = useI18n();
   const sortSelectId = useId();
+  const attributes = getLocalizedScaAttributes(locale);
 
   if (evaluations.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-[#d9cab9] bg-white p-6 text-center">
         <p className="text-sm font-semibold text-[#261710]">
-          Nenhuma avaliação registrada ainda
+          {t.ui.communityList.emptyTitle}
         </p>
         <p className="mt-1 text-xs text-[#6c584c]">
-          Seja a primeira pessoa da comunidade a preencher a planilha SCA para este café!
+          {t.ui.communityList.emptySubtitle}
         </p>
       </div>
     );
   }
 
   return (
-    <section aria-label="Avaliações individuais da comunidade" className="space-y-3">
+    <section aria-label={t.ui.communityList.sectionAria} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-medium text-[#6c584c]">
-          Mostrando {evaluations.length}{' '}
-          {evaluations.length === 1 ? 'avaliação' : 'avaliações'} (clique para expandir os 10 atributos)
+          {t.ui.communityList.showingEvaluations(evaluations.length)}
         </p>
 
         <div className="flex items-center gap-2">
           <label htmlFor={sortSelectId} className="text-xs font-medium text-[#5d493e]">
-            Ordenar:
+            {t.ui.communityList.sortLabel}
           </label>
           <select
             id={sortSelectId}
@@ -62,9 +56,9 @@ export function CommunityEvaluationsList({
             onChange={(e) => onSortChange(e.target.value as EvaluationSortOption)}
             className="rounded-lg border border-[#d6c7b7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#261710]"
           >
-            <option value="recent">Mais recentes</option>
-            <option value="highest">Maior nota</option>
-            <option value="lowest">Menor nota</option>
+            <option value="recent">{t.ui.communityList.sortRecent}</option>
+            <option value="highest">{t.ui.communityList.sortHighest}</option>
+            <option value="lowest">{t.ui.communityList.sortLowest}</option>
           </select>
         </div>
       </div>
@@ -96,12 +90,12 @@ export function CommunityEvaluationsList({
                       </span>
                       {isMine && (
                         <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-900">
-                          Você
+                          {t.ui.communityList.youBadge}
                         </span>
                       )}
                       <span className="text-[11px] text-[#7a6457]">
-                        • {formatDatePtBr(ev.updatedAt)}
-                        {wasEdited ? ' (editada)' : ''}
+                        • {formatLocalizedDate(ev.updatedAt, locale)}
+                        {wasEdited ? t.ui.communityList.editedSuffix : ''}
                       </span>
                     </div>
                     {ev.tastingNotes && (
@@ -115,7 +109,6 @@ export function CommunityEvaluationsList({
                 <div className="flex items-center gap-2">
                   <ScaClassificationBadge
                     classification={ev.score.classification}
-                    label={ev.score.classificationLabel}
                     size="sm"
                   />
                   <span className="rounded-lg bg-[#faf6f1] px-2.5 py-1 text-base font-extrabold tabular-nums text-[#261710]">
@@ -127,12 +120,13 @@ export function CommunityEvaluationsList({
               <div className="border-t border-[#efe5d8] px-3.5 pb-3.5 pt-2.5">
                 {ev.tastingNotes && (
                   <p className="mb-2.5 rounded-lg bg-[#faf6f1] px-2.5 py-2 text-xs text-[#3d271d]">
-                    <strong>Notas sensoriais:</strong> {ev.tastingNotes}
+                    <strong>{t.ui.communityList.tastingNotesLabel}</strong>{' '}
+                    {ev.tastingNotes}
                   </p>
                 )}
 
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
-                  {SCA_ATTRIBUTES.map((attr) => (
+                  {attributes.map((attr) => (
                     <div
                       key={attr.key}
                       className="rounded-lg border border-[#efe5d8] bg-[#faf6f1] px-2 py-1.5"
@@ -149,16 +143,20 @@ export function CommunityEvaluationsList({
 
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6c584c]">
                   <span>
-                    Soma bruta: <strong>{formatScore(ev.score.rawScore)}</strong>
+                    {t.ui.communityList.rawSumLabel}{' '}
+                    <strong>{formatScore(ev.score.rawScore)}</strong>
                   </span>
                   <span>
-                    Defeitos:{' '}
+                    {t.ui.communityList.defectsLabel}{' '}
                     {ev.score.defectPenalty === 0 ? (
-                      <strong>Nenhum (0 pts)</strong>
+                      <strong>{t.ui.communityList.noDefectsValue}</strong>
                     ) : (
                       <strong className="text-red-800">
-                        {ev.defects.taintCups} leve(s), {ev.defects.faultCups} grave(s) (−
-                        {ev.score.defectPenalty} pts)
+                        {t.ui.communityList.defectsDetail(
+                          ev.defects.taintCups,
+                          ev.defects.faultCups,
+                          ev.score.defectPenalty
+                        )}
                       </strong>
                     )}
                   </span>

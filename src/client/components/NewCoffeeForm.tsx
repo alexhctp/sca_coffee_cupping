@@ -1,11 +1,7 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  BREW_METHOD_OPTIONS,
-  COFFEE_PROCESS_OPTIONS,
   DEFAULT_SCA_ATTRIBUTES,
   DEFAULT_SCA_DEFECTS,
-  ROAST_LEVEL_OPTIONS,
-  SCA_ATTRIBUTES,
   type BrewMethod,
   type CoffeeProcess,
   type RoastLevel,
@@ -14,10 +10,17 @@ import {
 } from '@shared/types/sca.js';
 import type { CreateCoffeeRequest, CreateCoffeeResponse } from '@shared/types/api.js';
 import {
+  getLocalizedBrewMethodOptions,
+  getLocalizedProcessOptions,
+  getLocalizedRoastOptions,
+  getLocalizedScaAttributes,
+} from '@shared/i18n/index.js';
+import {
   calculateScaScore,
   formatScore,
   validateCoffeeSampleInput,
 } from '@shared/domain/scaCalculator.js';
+import { useI18n } from '../i18n/I18nContext.js';
 import { safeNavigateTo } from '../hooks/useCoffeePost.js';
 import { ScaAttributeInput } from './ScaAttributeInput.js';
 import { ScaClassificationBadge } from './ScaClassificationBadge.js';
@@ -33,8 +36,20 @@ export function NewCoffeeForm({
   submitting,
   onCreateCoffee,
 }: NewCoffeeFormProps) {
+  const { locale, t } = useI18n();
   const headingId = useId();
   const formRef = useRef<HTMLFormElement>(null);
+
+  const processOptions = useMemo(() => getLocalizedProcessOptions(locale), [locale]);
+  const roastOptions = useMemo(() => getLocalizedRoastOptions(locale), [locale]);
+  const brewMethodOptions = useMemo(
+    () => getLocalizedBrewMethodOptions(locale),
+    [locale]
+  );
+  const localizedAttributes = useMemo(
+    () => getLocalizedScaAttributes(locale),
+    [locale]
+  );
 
   const [name, setName] = useState('');
   const [roasterOrProducer, setRoasterOrProducer] = useState('');
@@ -59,14 +74,14 @@ export function NewCoffeeForm({
     null
   );
 
-  const initialScore = calculateScaScore(attributes, defects);
+  const initialScore = calculateScaScore(attributes, defects, locale);
 
   if (!isAuthenticated) {
     return (
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-        <p className="font-semibold">Faça login no Reddit para cadastrar cafés</p>
+        <p className="font-semibold">{t.ui.newCoffeeForm.loginRequiredTitle}</p>
         <p className="mt-1 text-xs text-amber-900">
-          Ao cadastrar um café, o app publica automaticamente um novo post interativo SCA neste subreddit.
+          {t.ui.newCoffeeForm.loginRequiredDesc}
         </p>
       </div>
     );
@@ -79,13 +94,17 @@ export function NewCoffeeForm({
           ☕
         </div>
         <h2 className="text-base font-bold text-emerald-950">
-          Café cadastrado com sucesso!
+          {t.ui.newCoffeeForm.createdTitle}
         </h2>
         <p className="text-xs text-emerald-900">
-          O post interativo de <strong>{createdResult.coffee.name}</strong> foi publicado no subreddit
+          {t.ui.newCoffeeForm.createdPostPrefix}{' '}
+          <strong>{createdResult.coffee.name}</strong>{' '}
+          {t.ui.newCoffeeForm.createdPostMiddle}
           {createdResult.postedAs === 'APP'
-            ? ` (creditando u/${createdResult.coffee.createdByUsername}).`
-            : ' na sua conta.'}
+            ? t.ui.newCoffeeForm.createdDescApp(
+                createdResult.coffee.createdByUsername
+              )
+            : t.ui.newCoffeeForm.createdDescUser}
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
           <button
@@ -93,7 +112,7 @@ export function NewCoffeeForm({
             onClick={() => safeNavigateTo(createdResult.postUrl)}
             className="min-h-[44px] rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-600"
           >
-            Abrir post do café
+            {t.ui.newCoffeeForm.openCoffeePost}
           </button>
           <button
             type="button"
@@ -109,7 +128,7 @@ export function NewCoffeeForm({
             }}
             className="min-h-[44px] rounded-xl border border-emerald-300 bg-white px-4 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
           >
-            Cadastrar outro café
+            {t.ui.newCoffeeForm.registerAnother}
           </button>
         </div>
       </div>
@@ -133,7 +152,7 @@ export function NewCoffeeForm({
       ...(description.trim() ? { description: description.trim() } : {}),
     };
 
-    const validation = validateCoffeeSampleInput(samplePayload);
+    const validation = validateCoffeeSampleInput(samplePayload, locale);
     if (!validation.ok) {
       setErrorMsg(validation.errors.join(' '));
       const firstInvalid = formRef.current?.querySelector<HTMLElement>(
@@ -161,7 +180,9 @@ export function NewCoffeeForm({
       setCreatedResult(created);
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Erro ao criar post do café.'
+        err instanceof Error
+          ? err.message
+          : t.ui.newCoffeeForm.createErrorFallback
       );
     }
   };
@@ -175,10 +196,10 @@ export function NewCoffeeForm({
     >
       <div>
         <h2 id={headingId} className="text-base font-bold text-[#261710]">
-          Cadastrar Novo Café no Subreddit
+          {t.ui.newCoffeeForm.title}
         </h2>
         <p className="mt-0.5 text-xs text-[#6c584c]">
-          Preencha os metadados da amostra. Um novo post interativo SCA será criado automaticamente para a comunidade avaliar.
+          {t.ui.newCoffeeForm.subtitle}
         </p>
       </div>
 
@@ -187,7 +208,7 @@ export function NewCoffeeForm({
           role="alert"
           className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-900"
         >
-          <span role="img" aria-label="Erro">
+          <span role="img" aria-label={t.ui.common.errorIconAria}>
             ⚠️
           </span>{' '}
           {errorMsg}
@@ -196,7 +217,7 @@ export function NewCoffeeForm({
 
       <fieldset className="space-y-3 rounded-2xl border border-[#e7ddd2] bg-white p-3.5">
         <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-[#7a6457]">
-          Metadados da Amostra
+          {t.ui.newCoffeeForm.sampleMetadataLegend}
         </legend>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -205,7 +226,7 @@ export function NewCoffeeForm({
               htmlFor="coffee-name"
               className="block text-xs font-semibold text-[#261710]"
             >
-              Nome do café <span aria-hidden="true">*</span>
+              {t.ui.newCoffeeForm.coffeeNameLabel} <span aria-hidden="true">*</span>
             </label>
             <input
               id="coffee-name"
@@ -216,7 +237,7 @@ export function NewCoffeeForm({
               maxLength={120}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Ex.: Sítio Baixadão Lote 04"
+              placeholder={t.ui.newCoffeeForm.coffeeNamePlaceholder}
               className="mt-1 min-h-[44px] w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
             />
           </div>
@@ -226,7 +247,7 @@ export function NewCoffeeForm({
               htmlFor="coffee-roaster"
               className="block text-xs font-semibold text-[#261710]"
             >
-              Torrefação / Produtor <span aria-hidden="true">*</span>
+              {t.ui.newCoffeeForm.roasterLabel} <span aria-hidden="true">*</span>
             </label>
             <input
               id="coffee-roaster"
@@ -237,7 +258,7 @@ export function NewCoffeeForm({
               maxLength={100}
               value={roasterOrProducer}
               onChange={(e) => setRoasterOrProducer(e.target.value)}
-              placeholder="Ex.: Torra Artesanal MG"
+              placeholder={t.ui.newCoffeeForm.roasterPlaceholder}
               className="mt-1 min-h-[44px] w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
             />
           </div>
@@ -247,7 +268,7 @@ export function NewCoffeeForm({
               htmlFor="coffee-origin"
               className="block text-xs font-semibold text-[#261710]"
             >
-              Origem / Região <span aria-hidden="true">*</span>
+              {t.ui.newCoffeeForm.originLabel} <span aria-hidden="true">*</span>
             </label>
             <input
               id="coffee-origin"
@@ -258,7 +279,7 @@ export function NewCoffeeForm({
               maxLength={100}
               value={originRegion}
               onChange={(e) => setOriginRegion(e.target.value)}
-              placeholder="Ex.: Mantiqueira de Minas, MG"
+              placeholder={t.ui.newCoffeeForm.originPlaceholder}
               className="mt-1 min-h-[44px] w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
             />
           </div>
@@ -268,7 +289,7 @@ export function NewCoffeeForm({
               htmlFor="coffee-variety"
               className="block text-xs font-semibold text-[#261710]"
             >
-              Variedade <span aria-hidden="true">*</span>
+              {t.ui.newCoffeeForm.varietyLabel} <span aria-hidden="true">*</span>
             </label>
             <input
               id="coffee-variety"
@@ -279,7 +300,7 @@ export function NewCoffeeForm({
               maxLength={80}
               value={variety}
               onChange={(e) => setVariety(e.target.value)}
-              placeholder="Ex.: Bourbon Amarelo, Catuaí, Gesha"
+              placeholder={t.ui.newCoffeeForm.varietyPlaceholder}
               className="mt-1 min-h-[44px] w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
             />
           </div>
@@ -289,7 +310,7 @@ export function NewCoffeeForm({
               htmlFor="coffee-process"
               className="block text-xs font-semibold text-[#261710]"
             >
-              Processo <span aria-hidden="true">*</span>
+              {t.ui.newCoffeeForm.processLabel} <span aria-hidden="true">*</span>
             </label>
             <select
               id="coffee-process"
@@ -299,7 +320,7 @@ export function NewCoffeeForm({
               onChange={(e) => setProcess(e.target.value as CoffeeProcess)}
               className="mt-1 min-h-[44px] w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
             >
-              {COFFEE_PROCESS_OPTIONS.map((opt) => (
+              {processOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
@@ -314,8 +335,8 @@ export function NewCoffeeForm({
                 maxLength={60}
                 value={processCustom}
                 onChange={(e) => setProcessCustom(e.target.value)}
-                placeholder="Descreva o processo (ex.: Maceração Carbônica)"
-                aria-label="Descrição do processo customizado"
+                placeholder={t.ui.newCoffeeForm.processCustomPlaceholder}
+                aria-label={t.ui.newCoffeeForm.processCustomAria}
                 className="mt-2 min-h-[42px] w-full rounded-xl border border-[#d6c7b7] bg-white px-3 py-2 text-sm"
               />
             )}
@@ -326,7 +347,7 @@ export function NewCoffeeForm({
               htmlFor="coffee-roast"
               className="block text-xs font-semibold text-[#261710]"
             >
-              Nível de torra <span aria-hidden="true">*</span>
+              {t.ui.newCoffeeForm.roastLabel} <span aria-hidden="true">*</span>
             </label>
             <select
               id="coffee-roast"
@@ -336,7 +357,7 @@ export function NewCoffeeForm({
               onChange={(e) => setRoastLevel(e.target.value as RoastLevel)}
               className="mt-1 min-h-[44px] w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
             >
-              {ROAST_LEVEL_OPTIONS.map((opt) => (
+              {roastOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
@@ -349,7 +370,7 @@ export function NewCoffeeForm({
               htmlFor="coffee-method"
               className="block text-xs font-semibold text-[#261710]"
             >
-              Método de preparo / prova <span aria-hidden="true">*</span>
+              {t.ui.newCoffeeForm.methodLabel} <span aria-hidden="true">*</span>
             </label>
             <select
               id="coffee-method"
@@ -359,7 +380,7 @@ export function NewCoffeeForm({
               onChange={(e) => setBrewMethod(e.target.value as BrewMethod)}
               className="mt-1 min-h-[44px] w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
             >
-              {BREW_METHOD_OPTIONS.map((opt) => (
+              {brewMethodOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
@@ -374,8 +395,8 @@ export function NewCoffeeForm({
                 maxLength={60}
                 value={brewMethodCustom}
                 onChange={(e) => setBrewMethodCustom(e.target.value)}
-                placeholder="Descreva o método (ex.: Kalita Wave, Chemex)"
-                aria-label="Descrição do método customizado"
+                placeholder={t.ui.newCoffeeForm.methodCustomPlaceholder}
+                aria-label={t.ui.newCoffeeForm.methodCustomAria}
                 className="mt-2 min-h-[42px] w-full rounded-xl border border-[#d6c7b7] bg-white px-3 py-2 text-sm"
               />
             )}
@@ -386,7 +407,7 @@ export function NewCoffeeForm({
               htmlFor="coffee-desc"
               className="block text-xs font-semibold text-[#261710]"
             >
-              Observações da amostra (opcional)
+              {t.ui.newCoffeeForm.descriptionLabel}
             </label>
             <textarea
               id="coffee-desc"
@@ -395,7 +416,7 @@ export function NewCoffeeForm({
               maxLength={500}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Altitude, safra, notas do produtor, data da torra..."
+              placeholder={t.ui.newCoffeeForm.descriptionPlaceholder}
               className="mt-1 w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
             />
           </div>
@@ -415,7 +436,7 @@ export function NewCoffeeForm({
             htmlFor="include-initial-eval"
             className="text-sm font-semibold text-[#261710]"
           >
-            Já incluir minha avaliação SCA neste cadastro
+            {t.ui.newCoffeeForm.includeInitialEvalLabel}
           </label>
         </div>
 
@@ -423,12 +444,11 @@ export function NewCoffeeForm({
           <div className="mt-3 space-y-3 border-t border-[#efe5d8] pt-3">
             <div className="flex items-center justify-between rounded-xl bg-[#faf6f1] px-3 py-2">
               <span className="text-xs font-semibold text-[#5d493e]">
-                Prévia da sua nota inicial:
+                {t.ui.newCoffeeForm.initialScorePreviewLabel}
               </span>
               <div className="flex items-center gap-2">
                 <ScaClassificationBadge
                   classification={initialScore.classification}
-                  label={initialScore.classificationLabel}
                   size="sm"
                 />
                 <span className="text-base font-extrabold tabular-nums text-[#261710]">
@@ -438,7 +458,7 @@ export function NewCoffeeForm({
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {SCA_ATTRIBUTES.map((def) => (
+              {localizedAttributes.map((def) => (
                 <ScaAttributeInput
                   key={def.key}
                   definition={def}
@@ -453,10 +473,11 @@ export function NewCoffeeForm({
 
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="flex items-center justify-between rounded-xl bg-[#faf6f1] px-2.5 py-2">
-                <span>Defeito leve (−2)</span>
+                <span>{t.ui.newCoffeeForm.taintCompact}</span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
+                    aria-label={t.ui.evaluationForm.decreaseTaintAria}
                     onClick={() =>
                       setDefects((d) => ({
                         ...d,
@@ -470,6 +491,7 @@ export function NewCoffeeForm({
                   <span className="w-5 text-center font-bold">{defects.taintCups}</span>
                   <button
                     type="button"
+                    aria-label={t.ui.evaluationForm.increaseTaintAria}
                     onClick={() =>
                       setDefects((d) => ({
                         ...d,
@@ -484,10 +506,11 @@ export function NewCoffeeForm({
               </div>
 
               <div className="flex items-center justify-between rounded-xl bg-[#faf6f1] px-2.5 py-2">
-                <span>Defeito grave (−4)</span>
+                <span>{t.ui.newCoffeeForm.faultCompact}</span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
+                    aria-label={t.ui.evaluationForm.decreaseFaultAria}
                     onClick={() =>
                       setDefects((d) => ({
                         ...d,
@@ -501,6 +524,7 @@ export function NewCoffeeForm({
                   <span className="w-5 text-center font-bold">{defects.faultCups}</span>
                   <button
                     type="button"
+                    aria-label={t.ui.evaluationForm.increaseFaultAria}
                     onClick={() =>
                       setDefects((d) => ({
                         ...d,
@@ -520,7 +544,7 @@ export function NewCoffeeForm({
                 htmlFor="initial-tasting-notes"
                 className="block text-xs font-semibold text-[#261710]"
               >
-                Suas notas sensoriais (opcional)
+                {t.ui.newCoffeeForm.initialNotesLabel}
               </label>
               <textarea
                 id="initial-tasting-notes"
@@ -528,7 +552,7 @@ export function NewCoffeeForm({
                 maxLength={400}
                 value={tastingNotes}
                 onChange={(e) => setTastingNotes(e.target.value)}
-                placeholder="Ex.: Notas florais de jasmim, pêssego e acidez vibrante."
+                placeholder={t.ui.newCoffeeForm.initialNotesPlaceholder}
                 className="mt-1 w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
               />
             </div>
@@ -543,8 +567,8 @@ export function NewCoffeeForm({
           className="min-h-[46px] w-full rounded-xl bg-[#9a4a16] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#7f3b10] disabled:opacity-50 sm:w-auto transition-colors"
         >
           {submitting
-            ? 'Publicando post no Reddit...'
-            : 'Publicar Café no Subreddit'}
+            ? t.ui.newCoffeeForm.submittingPost
+            : t.ui.newCoffeeForm.publishCoffeeCta}
         </button>
       </div>
     </form>

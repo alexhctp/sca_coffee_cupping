@@ -1,11 +1,12 @@
 import {
-  SCA_ATTRIBUTES,
   SCA_MAX_ATTRIBUTE_SCORE,
   SCA_MIN_ATTRIBUTE_SCORE,
   type CommunityAggregate,
   type ScaAttributes,
 } from '@shared/types/sca.js';
+import { getLocalizedScaAttributes } from '@shared/i18n/index.js';
 import { formatScore } from '@shared/domain/scaCalculator.js';
+import { useI18n } from '../i18n/I18nContext.js';
 
 interface ScaAttributeBarsProps {
   aggregate: CommunityAggregate;
@@ -28,9 +29,12 @@ export function ScaAttributeBars({
   aggregate,
   myAttributes,
 }: ScaAttributeBarsProps) {
+  const { locale, t } = useI18n();
+  const attributes = getLocalizedScaAttributes(locale);
+
   return (
     <div className="space-y-2.5">
-      {SCA_ATTRIBUTES.map((attr) => {
+      {attributes.map((attr) => {
         const stat = aggregate.attributes[attr.key];
         const avgPct = toPercent(stat.average);
         const minPct = toPercent(stat.min);
@@ -45,7 +49,7 @@ export function ScaAttributeBars({
               <div className="flex items-center gap-2 tabular-nums">
                 {myVal !== null && (
                   <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-800">
-                    Você: {formatScore(myVal)}
+                    {t.ui.bars.youPrefix(formatScore(myVal))}
                   </span>
                 )}
                 <span className="font-bold text-[#9a4a16]">
@@ -82,7 +86,7 @@ export function ScaAttributeBars({
                 <div
                   className="absolute -top-0.5 h-3.5 w-1.5 -translate-x-1/2 rounded-full border border-white bg-emerald-700 shadow-sm"
                   style={{ left: `${myPct}%` }}
-                  title={`Sua nota: ${formatScore(myVal!)}`}
+                  title={t.ui.bars.yourScoreTitle(formatScore(myVal!))}
                 />
               )}
             </div>
@@ -90,9 +94,9 @@ export function ScaAttributeBars({
         );
       })}
       <div className="flex justify-between pt-1 text-[11px] text-[#7a6457]">
-        <span>6.00 (Base)</span>
-        <span>8.00 (Especial)</span>
-        <span>10.00 (Máx.)</span>
+        <span>{t.ui.bars.scaleBase}</span>
+        <span>{t.ui.bars.scaleSpecialty}</span>
+        <span>{t.ui.bars.scaleMax}</span>
       </div>
     </div>
   );

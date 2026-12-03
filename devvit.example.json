@@ -28,14 +28,38 @@
   "menu": {
     "items": [
       {
-        "label": "Criar Post do App",
-        "description": "Descrição do item de menu para criação do post interativo",
+        "label": "Create SCA Cupping Post",
+        "description": "Creates an interactive SCA specialty coffee cupping post",
         "location": "subreddit",
         "forUserType": "moderator",
         "postFilter": "none",
         "endpoint": "/internal/menu/post-create"
       }
     ]
+  },
+  "settings": {
+    "subreddit": {
+      "language": {
+        "type": "select",
+        "label": "Default Language / Idioma padrão / Idioma predeterminado",
+        "helpText": "Language used for newly created posts, API messages, and initial UI language in this subreddit.",
+        "options": [
+          {
+            "label": "English",
+            "value": "en"
+          },
+          {
+            "label": "Português (Brasil)",
+            "value": "pt-BR"
+          },
+          {
+            "label": "Español",
+            "value": "es"
+          }
+        ],
+        "defaultValue": "en"
+      }
+    }
   },
   "triggers": {
     "onAppInstall": "/internal/on-app-install"

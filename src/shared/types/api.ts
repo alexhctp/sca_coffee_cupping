@@ -1,3 +1,4 @@
+import type { Locale } from '../i18n/types.js';
 import type {
   CoffeeSample,
   CoffeeSampleInput,
@@ -18,6 +19,7 @@ export interface CurrentUserContext {
 export interface InitResponse {
   postId: string;
   subredditName: string;
+  defaultLocale: Locale;
   currentUser: CurrentUserContext;
   coffee: CoffeeSample | null;
   aggregate: CommunityAggregate | null;

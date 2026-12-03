@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   exitExpandedMode,
   getWebViewMode,
@@ -7,6 +7,10 @@ import {
   showToast,
   type WebViewMode,
 } from '@devvit/web/client';
+import {
+  getClassificationLabel,
+  getTranslations,
+} from '@shared/i18n/index.js';
 import type {
   ApiErrorResponse,
   CreateCoffeeRequest,
@@ -18,15 +22,19 @@ import type {
   UpsertEvaluationRequest,
   UpsertEvaluationResponse,
 } from '@shared/types/api.js';
+import { useI18n } from '../i18n/I18nContext.js';
 
-async function readJsonOrError<T>(response: Response): Promise<T> {
+async function readJsonOrError<T>(
+  response: Response,
+  httpErrorText: (status: number) => string
+): Promise<T> {
   const data = (await response.json().catch(() => ({}))) as T & Partial<ApiErrorResponse>;
   if (!response.ok) {
     const details =
       Array.isArray(data.details) && data.details.length > 0
         ? ` ${data.details.join(' ')}`
         : '';
-    throw new Error((data.error ?? `Erro HTTP ${response.status}`) + details);
+    throw new Error((data.error ?? httpErrorText(response.status)) + details);
   }
   return data;
 }
@@ -35,7 +43,7 @@ export function safeShowToast(text: string): void {
   try {
     showToast(text);
   } catch {
-    // Fallback silencioso fora do runtime Devvit
+    // Silent fallback outside Devvit runtime
   }
 }
 
@@ -48,6 +56,10 @@ export function safeNavigateTo(url: string): void {
 }
 
 export function useCoffeePost() {
+  const { locale, applySubredditDefaultLocale } = useI18n();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
+
   const [data, setData] = useState<InitResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -63,22 +75,25 @@ export function useCoffeePost() {
   });
 
   const loadInit = useCallback(async () => {
+    const activeLocale = localeRef.current;
+    const toasts = getTranslations(activeLocale).ui.toasts;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/init');
-      const payload = await readJsonOrError<InitResponse>(res);
+      const res = await fetch('/api/init', {
+        headers: { 'X-App-Locale': activeLocale },
+      });
+      const payload = await readJsonOrError<InitResponse>(res, toasts.httpError);
+      if (payload.defaultLocale) {
+        applySubredditDefaultLocale(payload.defaultLocale);
+      }
       setData(payload);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Não foi possível carregar os dados deste café.'
-      );
+      setError(err instanceof Error ? err.message : toasts.loadError);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applySubredditDefaultLocale]);
 
   useEffect(() => {
     void loadInit();
@@ -89,7 +104,7 @@ export function useCoffeePost() {
       try {
         setWebViewMode(getWebViewMode());
       } catch {
-        // Ignora fora do runtime Devvit
+        // Ignore outside Devvit runtime
       }
     };
     window.addEventListener('focus', syncMode);
@@ -116,44 +131,61 @@ export function useCoffeePost() {
           setWebViewMode('expanded');
         }
       } catch {
-        // Ignora quando executado fora do webview do Reddit
+        // Ignore when running outside Reddit webview
       }
     },
     [webViewMode]
   );
 
-  const fetchSortedEvaluations = useCallback(async (nextSort: EvaluationSortOption) => {
-    setSort(nextSort);
-    try {
-      const res = await fetch(
-        `/api/coffee/evaluations?sort=${encodeURIComponent(nextSort)}&page=1&limit=50`
-      );
-      const payload = await readJsonOrError<ListEvaluationsResponse>(res);
-      setData((prev) =>
-        prev
-          ? {
-              ...prev,
-              evaluations: payload.evaluations,
-            }
-          : prev
-      );
-    } catch (err) {
-      announce(
-        err instanceof Error ? err.message : 'Erro ao ordenar avaliações.'
-      );
-    }
-  }, [announce]);
+  const fetchSortedEvaluations = useCallback(
+    async (nextSort: EvaluationSortOption) => {
+      const activeLocale = localeRef.current;
+      const toasts = getTranslations(activeLocale).ui.toasts;
+      setSort(nextSort);
+      try {
+        const res = await fetch(
+          `/api/coffee/evaluations?sort=${encodeURIComponent(nextSort)}&page=1&limit=50`,
+          {
+            headers: { 'X-App-Locale': activeLocale },
+          }
+        );
+        const payload = await readJsonOrError<ListEvaluationsResponse>(
+          res,
+          toasts.httpError
+        );
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                evaluations: payload.evaluations,
+              }
+            : prev
+        );
+      } catch (err) {
+        announce(err instanceof Error ? err.message : toasts.sortError);
+      }
+    },
+    [announce]
+  );
 
   const saveMyEvaluation = useCallback(
     async (input: UpsertEvaluationRequest): Promise<UpsertEvaluationResponse> => {
+      const activeLocale = localeRef.current;
+      const toasts = getTranslations(activeLocale).ui.toasts;
       setSubmitting(true);
       try {
         const res = await fetch('/api/coffee/evaluations/me', {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-App-Locale': activeLocale,
+          },
           body: JSON.stringify(input),
         });
-        const payload = await readJsonOrError<UpsertEvaluationResponse>(res);
+        const payload = await readJsonOrError<UpsertEvaluationResponse>(
+          res,
+          toasts.httpError
+        );
         setData((prev) =>
           prev
             ? {
@@ -165,8 +197,15 @@ export function useCoffeePost() {
             : prev
         );
         setSort('recent');
+        const classLabel = getClassificationLabel(
+          payload.evaluation.score.classification,
+          activeLocale
+        );
         announce(
-          `Avaliação salva! Nota final: ${payload.evaluation.score.finalScore.toFixed(2)} (${payload.evaluation.score.classificationLabel}).`
+          toasts.evaluationSaved(
+            payload.evaluation.score.finalScore.toFixed(2),
+            classLabel
+          )
         );
         return payload;
       } finally {
@@ -177,12 +216,18 @@ export function useCoffeePost() {
   );
 
   const deleteMyEvaluation = useCallback(async (): Promise<DeleteEvaluationResponse> => {
+    const activeLocale = localeRef.current;
+    const toasts = getTranslations(activeLocale).ui.toasts;
     setSubmitting(true);
     try {
       const res = await fetch('/api/coffee/evaluations/me', {
         method: 'DELETE',
+        headers: { 'X-App-Locale': activeLocale },
       });
-      const payload = await readJsonOrError<DeleteEvaluationResponse>(res);
+      const payload = await readJsonOrError<DeleteEvaluationResponse>(
+        res,
+        toasts.httpError
+      );
       setData((prev) =>
         prev
           ? {
@@ -193,7 +238,7 @@ export function useCoffeePost() {
             }
           : prev
       );
-      announce('Sua avaliação foi removida.');
+      announce(toasts.evaluationDeleted);
       return payload;
     } finally {
       setSubmitting(false);
@@ -202,15 +247,23 @@ export function useCoffeePost() {
 
   const createCoffee = useCallback(
     async (input: CreateCoffeeRequest): Promise<CreateCoffeeResponse> => {
+      const activeLocale = localeRef.current;
+      const toasts = getTranslations(activeLocale).ui.toasts;
       setSubmitting(true);
       try {
         const res = await fetch('/api/coffees', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-App-Locale': activeLocale,
+          },
           body: JSON.stringify(input),
         });
-        const payload = await readJsonOrError<CreateCoffeeResponse>(res);
-        announce(`Novo post criado para "${payload.coffee.name}"!`);
+        const payload = await readJsonOrError<CreateCoffeeResponse>(
+          res,
+          toasts.httpError
+        );
+        announce(toasts.coffeeCreated(payload.coffee.name));
         return payload;
       } finally {
         setSubmitting(false);

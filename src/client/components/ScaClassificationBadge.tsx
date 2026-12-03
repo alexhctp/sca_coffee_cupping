@@ -1,11 +1,13 @@
+import { getClassificationLabel } from '@shared/i18n/index.js';
 import type {
   ScaClassificationCode,
   ScaClassificationLabel,
 } from '@shared/types/sca.js';
+import { useI18n } from '../i18n/I18nContext.js';
 
 interface ScaClassificationBadgeProps {
   classification: ScaClassificationCode | null;
-  label: ScaClassificationLabel | string | null;
+  label?: ScaClassificationLabel | string | null;
   size?: 'sm' | 'md';
 }
 
@@ -40,28 +42,32 @@ export function ScaClassificationBadge({
   label,
   size = 'md',
 }: ScaClassificationBadgeProps) {
-  if (!classification || !label) {
+  const { locale, t } = useI18n();
+
+  if (!classification) {
     return (
       <span
         className={`inline-flex items-center gap-1 rounded-full border border-stone-300 bg-stone-100 font-medium text-stone-600 ${
           size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-xs'
         }`}
       >
-        Sem notas ainda
+        {t.ui.common.noScoresYet}
       </span>
     );
   }
 
   const style = BADGE_STYLES[classification];
+  const resolvedLabel = getClassificationLabel(classification, locale) || label;
+
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full border font-semibold ${style.classes} ${
         size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-xs'
       }`}
-      title={`Faixa SCA: ${style.range}`}
+      title={t.ui.common.scaRangeTooltip(style.range)}
     >
       <span aria-hidden="true">{style.icon}</span>
-      <span>{label}</span>
+      <span>{resolvedLabel}</span>
     </span>
   );
 }

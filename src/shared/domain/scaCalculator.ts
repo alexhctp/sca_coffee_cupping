@@ -1,4 +1,10 @@
 import {
+  DEFAULT_LOCALE,
+  getClassificationLabel,
+  getTranslations,
+  type Locale,
+} from '../i18n/index.js';
+import {
   BREW_METHOD_OPTIONS,
   COFFEE_PROCESS_OPTIONS,
   ROAST_LEVEL_OPTIONS,
@@ -65,26 +71,34 @@ export function isValidAttributeScore(value: unknown): value is number {
   return rounded % stepHundredths === 0;
 }
 
-export function classifyScaScore(finalScore: number): {
+export function classifyScaScore(
+  finalScore: number,
+  locale: Locale = DEFAULT_LOCALE
+): {
   classification: ScaClassificationCode;
   classificationLabel: ScaClassificationLabel;
 } {
   const normalized = roundToTwoDecimals(finalScore);
+  let classification: ScaClassificationCode;
   if (normalized < 80) {
-    return { classification: 'not_specialty', classificationLabel: 'Não Especial' };
+    classification = 'not_specialty';
+  } else if (normalized < 85) {
+    classification = 'very_good';
+  } else if (normalized < 90) {
+    classification = 'excellent';
+  } else {
+    classification = 'outstanding';
   }
-  if (normalized < 85) {
-    return { classification: 'very_good', classificationLabel: 'Muito Bom' };
-  }
-  if (normalized < 90) {
-    return { classification: 'excellent', classificationLabel: 'Excelente' };
-  }
-  return { classification: 'outstanding', classificationLabel: 'Excepcional' };
+  return {
+    classification,
+    classificationLabel: getClassificationLabel(classification, locale),
+  };
 }
 
 export function calculateScaScore(
   attributes: ScaAttributes,
-  defects: ScaDefects
+  defects: ScaDefects,
+  locale: Locale = DEFAULT_LOCALE
 ): ScaScoreBreakdown {
   let rawHundredths = 0;
   for (const attr of SCA_ATTRIBUTES) {
@@ -97,7 +111,7 @@ export function calculateScaScore(
   const defectPenalty = taintCups * SCA_TAINT_PENALTY + faultCups * SCA_FAULT_PENALTY;
   const finalHundredths = Math.max(0, Math.min(10000, rawHundredths - defectPenalty * 100));
   const finalScore = finalHundredths / 100;
-  const { classification, classificationLabel } = classifyScaScore(finalScore);
+  const { classification, classificationLabel } = classifyScaScore(finalScore, locale);
 
   return {
     rawScore,
@@ -109,12 +123,14 @@ export function calculateScaScore(
 }
 
 export function validateScaEvaluationInput(
-  input: unknown
+  input: unknown,
+  locale: Locale = DEFAULT_LOCALE
 ): ValidationOutcome<ScaEvaluationInput> {
+  const t = getTranslations(locale);
   const errors: string[] = [];
 
   if (!input || typeof input !== 'object') {
-    return { ok: false, errors: ['Payload de avaliação inválido.'] };
+    return { ok: false, errors: [t.validation.invalidEvaluationPayload] };
   }
 
   const record = input as Record<string, unknown>;
@@ -123,7 +139,7 @@ export function validateScaEvaluationInput(
   const rawNotes = record.tastingNotes;
 
   if (!rawAttributes || typeof rawAttributes !== 'object') {
-    errors.push('Os 10 atributos sensoriais são obrigatórios.');
+    errors.push(t.validation.attributesRequired);
   }
 
   const sanitizedAttributes = {} as ScaAttributes;
@@ -133,7 +149,7 @@ export function validateScaEvaluationInput(
       const val = attrRecord[attr.key];
       if (!isValidAttributeScore(val)) {
         errors.push(
-          `${attr.label} deve estar entre 6.00 e 10.00 em incrementos de 0.25.`
+          t.validation.attributeOutOfRange(t.domain.attributes[attr.key].label)
         );
       } else {
         sanitizedAttributes[attr.key] = roundToTwoDecimals(val);
@@ -144,7 +160,7 @@ export function validateScaEvaluationInput(
   let taintCups = 0;
   let faultCups = 0;
   if (!rawDefects || typeof rawDefects !== 'object') {
-    errors.push('O campo de defeitos é obrigatório.');
+    errors.push(t.validation.defectsRequired);
   } else {
     const defectRecord = rawDefects as Record<string, unknown>;
     const rawTaint = defectRecord.taintCups;
@@ -156,9 +172,7 @@ export function validateScaEvaluationInput(
       rawTaint < 0 ||
       rawTaint > SCA_MAX_DEFECT_CUPS
     ) {
-      errors.push(
-        `Xícaras com defeito leve devem ser um número inteiro entre 0 e ${SCA_MAX_DEFECT_CUPS}.`
-      );
+      errors.push(t.validation.taintCupsRange(SCA_MAX_DEFECT_CUPS));
     } else {
       taintCups = rawTaint;
     }
@@ -169,9 +183,7 @@ export function validateScaEvaluationInput(
       rawFault < 0 ||
       rawFault > SCA_MAX_DEFECT_CUPS
     ) {
-      errors.push(
-        `Xícaras com defeito grave devem ser um número inteiro entre 0 e ${SCA_MAX_DEFECT_CUPS}.`
-      );
+      errors.push(t.validation.faultCupsRange(SCA_MAX_DEFECT_CUPS));
     } else {
       faultCups = rawFault;
     }
@@ -180,11 +192,11 @@ export function validateScaEvaluationInput(
   let tastingNotes: string | undefined;
   if (rawNotes !== undefined && rawNotes !== null) {
     if (typeof rawNotes !== 'string') {
-      errors.push('Notas sensoriais devem ser um texto.');
+      errors.push(t.validation.tastingNotesMustBeText);
     } else {
       const trimmed = rawNotes.trim();
       if (trimmed.length > 400) {
-        errors.push('Notas sensoriais devem ter no máximo 400 caracteres.');
+        errors.push(t.validation.tastingNotesMaxLength);
       } else if (trimmed.length > 0) {
         tastingNotes = trimmed;
       }
@@ -210,92 +222,114 @@ function validateRequiredText(
   fieldLabel: string,
   minLen: number,
   maxLen: number,
-  errors: string[]
+  errors: string[],
+  locale: Locale
 ): string {
+  const t = getTranslations(locale).validation;
   if (typeof value !== 'string') {
-    errors.push(`${fieldLabel} é obrigatório.`);
+    errors.push(t.fieldRequired(fieldLabel));
     return '';
   }
   const trimmed = value.trim();
   if (trimmed.length < minLen || trimmed.length > maxLen) {
-    errors.push(`${fieldLabel} deve ter entre ${minLen} e ${maxLen} caracteres.`);
+    errors.push(t.fieldLengthRange(fieldLabel, minLen, maxLen));
   }
   return trimmed;
 }
 
 export function validateCoffeeSampleInput(
-  input: unknown
+  input: unknown,
+  locale: Locale = DEFAULT_LOCALE
 ): ValidationOutcome<CoffeeSampleInput> {
+  const t = getTranslations(locale).validation;
   const errors: string[] = [];
 
   if (!input || typeof input !== 'object') {
-    return { ok: false, errors: ['Metadados do café inválidos.'] };
+    return { ok: false, errors: [t.invalidCoffeePayload] };
   }
 
   const record = input as Record<string, unknown>;
 
-  const name = validateRequiredText(record.name, 'Nome do café', 2, 120, errors);
+  const name = validateRequiredText(
+    record.name,
+    t.fieldNames.coffeeName,
+    2,
+    120,
+    errors,
+    locale
+  );
   const roasterOrProducer = validateRequiredText(
     record.roasterOrProducer,
-    'Torrefação / Produtor',
+    t.fieldNames.roasterOrProducer,
     2,
     100,
-    errors
+    errors,
+    locale
   );
   const originRegion = validateRequiredText(
     record.originRegion,
-    'Origem / Região',
+    t.fieldNames.originRegion,
     2,
     100,
-    errors
+    errors,
+    locale
   );
-  const variety = validateRequiredText(record.variety, 'Variedade', 2, 80, errors);
+  const variety = validateRequiredText(
+    record.variety,
+    t.fieldNames.variety,
+    2,
+    80,
+    errors,
+    locale
+  );
 
   const rawProcess = record.process;
   if (typeof rawProcess !== 'string' || !VALID_PROCESSES.has(rawProcess)) {
-    errors.push('Processo selecionado é inválido.');
+    errors.push(t.invalidProcess);
   }
 
   let processCustom: string | undefined;
   if (rawProcess === 'outro') {
     processCustom = validateRequiredText(
       record.processCustom,
-      'Descrição do processo customizado',
+      t.fieldNames.processCustom,
       2,
       60,
-      errors
+      errors,
+      locale
     );
   }
 
   const rawRoast = record.roastLevel;
   if (typeof rawRoast !== 'string' || !VALID_ROAST_LEVELS.has(rawRoast)) {
-    errors.push('Nível de torra selecionado é inválido.');
+    errors.push(t.invalidRoastLevel);
   }
 
   const rawMethod = record.brewMethod;
   if (typeof rawMethod !== 'string' || !VALID_BREW_METHODS.has(rawMethod)) {
-    errors.push('Método de preparo/prova selecionado é inválido.');
+    errors.push(t.invalidBrewMethod);
   }
 
   let brewMethodCustom: string | undefined;
   if (rawMethod === 'outro') {
     brewMethodCustom = validateRequiredText(
       record.brewMethodCustom,
-      'Descrição do método customizado',
+      t.fieldNames.brewMethodCustom,
       2,
       60,
-      errors
+      errors,
+      locale
     );
   }
 
   let description: string | undefined;
   if (record.description !== undefined && record.description !== null) {
     if (typeof record.description !== 'string') {
-      errors.push('Observações da amostra devem ser um texto.');
+      errors.push(t.descriptionMustBeText);
     } else {
       const trimmed = record.description.trim();
       if (trimmed.length > 500) {
-        errors.push('Observações da amostra devem ter no máximo 500 caracteres.');
+        errors.push(t.descriptionMaxLength);
       } else if (trimmed.length > 0) {
         description = trimmed;
       }
@@ -344,7 +378,8 @@ export function createEmptyAggregate(now = Date.now()): CommunityAggregate {
 
 export function computeCommunityAggregate(
   evaluations: readonly ScaEvaluation[],
-  now = Date.now()
+  now = Date.now(),
+  locale: Locale = DEFAULT_LOCALE
 ): CommunityAggregate {
   if (evaluations.length === 0) {
     return createEmptyAggregate(now);
@@ -382,7 +417,10 @@ export function computeCommunityAggregate(
   }
 
   const averageFinalScore = roundToTwoDecimals(finalScoreSum / 100 / count);
-  const { classification, classificationLabel } = classifyScaScore(averageFinalScore);
+  const { classification, classificationLabel } = classifyScaScore(
+    averageFinalScore,
+    locale
+  );
 
   const attributes = {} as Record<ScaAttributeKey, AttributeCommunityStat>;
   for (const attr of SCA_ATTRIBUTES) {

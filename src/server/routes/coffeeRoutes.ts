@@ -4,6 +4,12 @@ import {
   validateCoffeeSampleInput,
   validateScaEvaluationInput,
 } from '../../shared/domain/scaCalculator.js';
+import {
+  DEFAULT_LOCALE,
+  getTranslations,
+  resolveLocale,
+  type Locale,
+} from '../../shared/i18n/index.js';
 import type {
   ApiErrorResponse,
   CreateCoffeeResponse,
@@ -26,6 +32,7 @@ export interface DevvitRequestContext {
 
 export interface CoffeeRoutesDeps {
   getContext: () => DevvitRequestContext;
+  getSubredditLocale?: () => Promise<Locale>;
   repository: CoffeeRepository;
   redditService: RedditService;
 }
@@ -57,12 +64,28 @@ function sendError(
 
 export function createCoffeeRouter(deps: CoffeeRoutesDeps): Router {
   const router = Router();
+  const resolveSubredditLocale =
+    deps.getSubredditLocale ?? (async () => DEFAULT_LOCALE);
 
-  router.get('/init', async (_req: Request, res: Response) => {
+  async function resolveRequestLocales(req: Request): Promise<{
+    subredditLocale: Locale;
+    requestLocale: Locale;
+  }> {
+    const subredditLocale = await resolveSubredditLocale();
+    const headerLocale = req.header('x-app-locale');
+    const requestLocale = headerLocale
+      ? resolveLocale(headerLocale, subredditLocale)
+      : subredditLocale;
+    return { subredditLocale, requestLocale };
+  }
+
+  router.get('/init', async (req: Request, res: Response) => {
+    const { subredditLocale, requestLocale } = await resolveRequestLocales(req);
+    const t = getTranslations(requestLocale).server;
     try {
       const ctx = deps.getContext();
       if (!ctx.postId) {
-        sendError(res, 400, 'Contexto do post (postId) não encontrado.');
+        sendError(res, 400, t.missingPostId);
         return;
       }
 
@@ -76,6 +99,7 @@ export function createCoffeeRouter(deps: CoffeeRoutesDeps): Router {
         const payload: InitResponse = {
           postId: ctx.postId,
           subredditName: ctx.subredditName ?? '',
+          defaultLocale: subredditLocale,
           currentUser: {
             userId: ctx.userId ?? null,
             username,
@@ -102,6 +126,7 @@ export function createCoffeeRouter(deps: CoffeeRoutesDeps): Router {
       const payload: InitResponse = {
         postId: ctx.postId,
         subredditName: ctx.subredditName ?? coffee.subredditName,
+        defaultLocale: subredditLocale,
         currentUser: {
           userId: ctx.userId ?? null,
           username,
@@ -115,45 +140,34 @@ export function createCoffeeRouter(deps: CoffeeRoutesDeps): Router {
       };
       res.json(payload);
     } catch (error) {
-      console.error('[GET /api/init] Erro:', error);
-      sendError(res, 500, 'Falha ao carregar os dados da avaliação SCA.');
+      console.error('[GET /api/init] Error:', error);
+      sendError(res, 500, t.loadInitFailed);
     }
   });
 
   router.put('/coffee/evaluations/me', async (req: Request, res: Response) => {
+    const { requestLocale } = await resolveRequestLocales(req);
+    const t = getTranslations(requestLocale).server;
     try {
       const ctx = deps.getContext();
       if (!ctx.postId) {
-        sendError(res, 400, 'Contexto do post (postId) não encontrado.');
+        sendError(res, 400, t.missingPostId);
         return;
       }
       if (!ctx.userId) {
-        sendError(
-          res,
-          401,
-          'Você precisa estar conectado no Reddit para enviar sua avaliação SCA.'
-        );
+        sendError(res, 401, t.authRequiredEvaluate);
         return;
       }
 
       const coffee = await deps.repository.getCoffee(ctx.postId);
       if (!coffee) {
-        sendError(
-          res,
-          404,
-          'Este post ainda não possui um café cadastrado para avaliação.'
-        );
+        sendError(res, 404, t.coffeeNotFoundForPost);
         return;
       }
 
-      const validation = validateScaEvaluationInput(req.body);
+      const validation = validateScaEvaluationInput(req.body, requestLocale);
       if (!validation.ok) {
-        sendError(
-          res,
-          400,
-          'Os dados da avaliação SCA são inválidos.',
-          validation.errors
-        );
+        sendError(res, 400, t.invalidEvaluationData, validation.errors);
         return;
       }
 
@@ -165,12 +179,13 @@ export function createCoffeeRouter(deps: CoffeeRoutesDeps): Router {
       const now = Date.now();
       const score = calculateScaScore(
         validation.value.attributes,
-        validation.value.defects
+        validation.value.defects,
+        requestLocale
       );
 
       const evaluation: ScaEvaluation = {
         userId: ctx.userId,
-        username: username ?? existing?.username ?? 'usuario_reddit',
+        username: username ?? existing?.username ?? t.defaultRedditUsername,
         attributes: validation.value.attributes,
         defects: validation.value.defects,
         ...(validation.value.tastingNotes
@@ -193,32 +208,30 @@ export function createCoffeeRouter(deps: CoffeeRoutesDeps): Router {
       };
       res.json(payload);
     } catch (error) {
-      console.error('[PUT /api/coffee/evaluations/me] Erro:', error);
-      sendError(res, 500, 'Falha ao salvar sua avaliação SCA.');
+      console.error('[PUT /api/coffee/evaluations/me] Error:', error);
+      sendError(res, 500, t.saveEvaluationFailed);
     }
   });
 
   router.delete(
     '/coffee/evaluations/me',
-    async (_req: Request, res: Response) => {
+    async (req: Request, res: Response) => {
+      const { requestLocale } = await resolveRequestLocales(req);
+      const t = getTranslations(requestLocale).server;
       try {
         const ctx = deps.getContext();
         if (!ctx.postId) {
-          sendError(res, 400, 'Contexto do post (postId) não encontrado.');
+          sendError(res, 400, t.missingPostId);
           return;
         }
         if (!ctx.userId) {
-          sendError(
-            res,
-            401,
-            'Você precisa estar conectado no Reddit para remover sua avaliação.'
-          );
+          sendError(res, 401, t.authRequiredDelete);
           return;
         }
 
         const coffee = await deps.repository.getCoffee(ctx.postId);
         if (!coffee) {
-          sendError(res, 404, 'Café não encontrado para este post.');
+          sendError(res, 404, t.coffeeNotFound);
           return;
         }
 
@@ -230,17 +243,19 @@ export function createCoffeeRouter(deps: CoffeeRoutesDeps): Router {
         const payload: DeleteEvaluationResponse = result;
         res.json(payload);
       } catch (error) {
-        console.error('[DELETE /api/coffee/evaluations/me] Erro:', error);
-        sendError(res, 500, 'Falha ao remover sua avaliação SCA.');
+        console.error('[DELETE /api/coffee/evaluations/me] Error:', error);
+        sendError(res, 500, t.deleteEvaluationFailed);
       }
     }
   );
 
   router.get('/coffee/evaluations', async (req: Request, res: Response) => {
+    const { requestLocale } = await resolveRequestLocales(req);
+    const t = getTranslations(requestLocale).server;
     try {
       const ctx = deps.getContext();
       if (!ctx.postId) {
-        sendError(res, 400, 'Contexto do post (postId) não encontrado.');
+        sendError(res, 400, t.missingPostId);
         return;
       }
 
@@ -261,36 +276,29 @@ export function createCoffeeRouter(deps: CoffeeRoutesDeps): Router {
       };
       res.json(payload);
     } catch (error) {
-      console.error('[GET /api/coffee/evaluations] Erro:', error);
-      sendError(res, 500, 'Falha ao listar avaliações da comunidade.');
+      console.error('[GET /api/coffee/evaluations] Error:', error);
+      sendError(res, 500, t.listEvaluationsFailed);
     }
   });
 
   router.post('/coffees', async (req: Request, res: Response) => {
+    const { subredditLocale, requestLocale } = await resolveRequestLocales(req);
+    const t = getTranslations(requestLocale).server;
     try {
       const ctx = deps.getContext();
       if (!ctx.subredditName) {
-        sendError(res, 400, 'Contexto do subreddit não encontrado.');
+        sendError(res, 400, t.missingSubreddit);
         return;
       }
       if (!ctx.userId) {
-        sendError(
-          res,
-          401,
-          'Você precisa estar conectado no Reddit para cadastrar um novo café.'
-        );
+        sendError(res, 401, t.authRequiredCreateCoffee);
         return;
       }
 
       const body = (req.body ?? {}) as Record<string, unknown>;
-      const coffeeValidation = validateCoffeeSampleInput(body.coffee);
+      const coffeeValidation = validateCoffeeSampleInput(body.coffee, requestLocale);
       if (!coffeeValidation.ok) {
-        sendError(
-          res,
-          400,
-          'Os metadados do café são inválidos.',
-          coffeeValidation.errors
-        );
+        sendError(res, 400, t.invalidCoffeeMetadata, coffeeValidation.errors);
         return;
       }
 
@@ -298,12 +306,15 @@ export function createCoffeeRouter(deps: CoffeeRoutesDeps): Router {
         | ReturnType<typeof validateScaEvaluationInput>
         | undefined;
       if (body.initialEvaluation !== undefined && body.initialEvaluation !== null) {
-        initialEvalInput = validateScaEvaluationInput(body.initialEvaluation);
+        initialEvalInput = validateScaEvaluationInput(
+          body.initialEvaluation,
+          requestLocale
+        );
         if (!initialEvalInput.ok) {
           sendError(
             res,
             400,
-            'A avaliação inicial fornecida é inválida.',
+            t.invalidInitialEvaluation,
             initialEvalInput.errors
           );
           return;
@@ -314,21 +325,19 @@ export function createCoffeeRouter(deps: CoffeeRoutesDeps): Router {
         ctx.userId
       );
       if (!rateLimit.allowed) {
-        sendError(
-          res,
-          429,
-          `Aguarde ${rateLimit.retryAfterSeconds}s antes de cadastrar outro café.`
-        );
+        sendError(res, 429, t.createRateLimit(rateLimit.retryAfterSeconds));
         return;
       }
 
       const username =
-        (await deps.redditService.getCurrentUsernameSafe()) ?? 'usuario_reddit';
+        (await deps.redditService.getCurrentUsernameSafe()) ??
+        t.defaultRedditUsername;
 
       const createdPost = await deps.redditService.createCoffeePost({
         subredditName: ctx.subredditName,
         sample: coffeeValidation.value,
         authorUsername: username,
+        locale: subredditLocale,
       });
 
       const now = Date.now();
@@ -346,7 +355,8 @@ export function createCoffeeRouter(deps: CoffeeRoutesDeps): Router {
       if (initialEvalInput && initialEvalInput.ok) {
         const evalScore = calculateScaScore(
           initialEvalInput.value.attributes,
-          initialEvalInput.value.defects
+          initialEvalInput.value.defects,
+          subredditLocale
         );
         const evaluation: ScaEvaluation = {
           userId: ctx.userId,
@@ -371,20 +381,22 @@ export function createCoffeeRouter(deps: CoffeeRoutesDeps): Router {
       };
       res.status(201).json(payload);
     } catch (error) {
-      console.error('[POST /api/coffees] Erro:', error);
-      sendError(res, 500, 'Falha ao cadastrar o novo café no subreddit.');
+      console.error('[POST /api/coffees] Error:', error);
+      sendError(res, 500, t.createCoffeeFailed);
     }
   });
 
   router.get('/coffees/recent', async (req: Request, res: Response) => {
+    const { requestLocale } = await resolveRequestLocales(req);
+    const t = getTranslations(requestLocale).server;
     try {
       const limit = parsePositiveInt(req.query.limit, 12, 30);
       const coffees = await deps.repository.listRecentCoffees(limit);
       const payload: RecentCoffeesResponse = { coffees };
       res.json(payload);
     } catch (error) {
-      console.error('[GET /api/coffees/recent] Erro:', error);
-      sendError(res, 500, 'Falha ao listar cafés recentes da comunidade.');
+      console.error('[GET /api/coffees/recent] Error:', error);
+      sendError(res, 500, t.listRecentCoffeesFailed);
     }
   });
 

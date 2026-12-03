@@ -6,6 +6,7 @@ import {
   type ScaAttributeDefinition,
 } from '@shared/types/sca.js';
 import { formatScore, roundToTwoDecimals } from '@shared/domain/scaCalculator.js';
+import { useI18n } from '../i18n/I18nContext.js';
 
 interface ScaAttributeInputProps {
   definition: ScaAttributeDefinition;
@@ -20,6 +21,7 @@ export function ScaAttributeInput({
   disabled = false,
   onChange,
 }: ScaAttributeInputProps) {
+  const { t } = useI18n();
   const sliderId = useId();
   const guideId = useId();
 
@@ -60,7 +62,7 @@ export function ScaAttributeInput({
           type="button"
           disabled={disabled || value <= SCA_MIN_ATTRIBUTE_SCORE}
           onClick={() => handleStep(-SCA_ATTRIBUTE_STEP)}
-          aria-label={`Diminuir ${definition.label} em 0.25`}
+          aria-label={t.ui.attributeInput.decreaseAria(definition.label)}
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#dfd2c3] bg-[#faf6f1] text-sm font-bold text-[#3d271d] hover:bg-[#f0e4d6] disabled:opacity-40"
         >
           −
@@ -76,7 +78,7 @@ export function ScaAttributeInput({
           value={value}
           disabled={disabled}
           aria-describedby={guideId}
-          aria-valuetext={`${formatScore(value)} pontos`}
+          aria-valuetext={t.ui.attributeInput.pointsValueText(formatScore(value))}
           onChange={(e) => onChange(roundToTwoDecimals(Number(e.target.value)))}
           className="h-2.5 w-full flex-1 rounded-lg bg-[#efe5d8]"
         />
@@ -85,7 +87,7 @@ export function ScaAttributeInput({
           type="button"
           disabled={disabled || value >= SCA_MAX_ATTRIBUTE_SCORE}
           onClick={() => handleStep(SCA_ATTRIBUTE_STEP)}
-          aria-label={`Aumentar ${definition.label} em 0.25`}
+          aria-label={t.ui.attributeInput.increaseAria(definition.label)}
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#dfd2c3] bg-[#faf6f1] text-sm font-bold text-[#3d271d] hover:bg-[#f0e4d6] disabled:opacity-40"
         >
           +

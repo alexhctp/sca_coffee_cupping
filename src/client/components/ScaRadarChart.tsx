@@ -1,11 +1,12 @@
 import {
-  SCA_ATTRIBUTES,
   SCA_MAX_ATTRIBUTE_SCORE,
   SCA_MIN_ATTRIBUTE_SCORE,
   type CommunityAggregate,
   type ScaAttributes,
 } from '@shared/types/sca.js';
+import { getLocalizedScaAttributes } from '@shared/i18n/index.js';
 import { formatScore } from '@shared/domain/scaCalculator.js';
+import { useI18n } from '../i18n/I18nContext.js';
 
 interface ScaRadarChartProps {
   aggregate: CommunityAggregate;
@@ -47,12 +48,14 @@ function buildPolygonPoints(values: number[]): string {
 }
 
 export function ScaRadarChart({ aggregate, myAttributes }: ScaRadarChartProps) {
-  const count = SCA_ATTRIBUTES.length;
-  const communityValues = SCA_ATTRIBUTES.map(
+  const { locale, t } = useI18n();
+  const attributes = getLocalizedScaAttributes(locale);
+  const count = attributes.length;
+  const communityValues = attributes.map(
     (attr) => aggregate.attributes[attr.key].average
   );
   const myValues = myAttributes
-    ? SCA_ATTRIBUTES.map((attr) => myAttributes[attr.key])
+    ? attributes.map((attr) => myAttributes[attr.key])
     : null;
 
   return (
@@ -63,21 +66,21 @@ export function ScaRadarChart({ aggregate, myAttributes }: ScaRadarChartProps) {
         role="img"
         aria-labelledby="sca-radar-title sca-radar-desc"
       >
-        <title id="sca-radar-title">
-          Gráfico Radar dos 10 Atributos Sensoriais SCA
-        </title>
+        <title id="sca-radar-title">{t.ui.radar.svgTitle}</title>
         <desc id="sca-radar-desc">
-          Média da comunidade nos 10 atributos SCA na escala de 6.00 a 10.00
-          {myValues ? ', comparada com a sua avaliação.' : '.'}
+          {t.ui.radar.svgDescBase}
+          {myValues ? t.ui.radar.svgDescWithUser : '.'}
         </desc>
 
         {/* Concentric rings */}
         {RINGS.map((ring) => {
           const r = scoreToRadius(ring);
-          const ringPoints = SCA_ATTRIBUTES.map((_, i) => {
-            const p = polarToCartesian(i, count, r);
-            return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
-          }).join(' ');
+          const ringPoints = attributes
+            .map((_, i) => {
+              const p = polarToCartesian(i, count, r);
+              return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+            })
+            .join(' ');
           return (
             <g key={ring}>
               <polygon
@@ -100,7 +103,7 @@ export function ScaRadarChart({ aggregate, myAttributes }: ScaRadarChartProps) {
         })}
 
         {/* Axes and labels */}
-        {SCA_ATTRIBUTES.map((attr, i) => {
+        {attributes.map((attr, i) => {
           const outer = polarToCartesian(i, count, MAX_RADIUS);
           const labelPos = polarToCartesian(i, count, MAX_RADIUS + 26);
           const commVal = communityValues[i] ?? 0;
@@ -207,7 +210,7 @@ export function ScaRadarChart({ aggregate, myAttributes }: ScaRadarChartProps) {
             aria-hidden="true"
             className="inline-block h-2.5 w-2.5 rounded-full bg-[#b45309]"
           />
-          Média da comunidade ({aggregate.totalEvaluations})
+          {t.ui.radar.communityAverage(aggregate.totalEvaluations)}
         </span>
         {myValues && (
           <span className="inline-flex items-center gap-1.5">
@@ -215,7 +218,7 @@ export function ScaRadarChart({ aggregate, myAttributes }: ScaRadarChartProps) {
               aria-hidden="true"
               className="inline-block h-2.5 w-2.5 rounded-full border border-dashed border-[#15803d] bg-[#15803d]/30"
             />
-            Minha avaliação
+            {t.ui.radar.myEvaluation}
           </span>
         )}
       </div>

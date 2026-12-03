@@ -9,7 +9,9 @@ import type {
   SubmitCustomPostParams,
 } from '../services/redditService.js';
 import { DEFAULT_SCA_ATTRIBUTES } from '../../shared/types/sca.js';
+import type { Locale } from '../../shared/i18n/index.js';
 import type {
+  ApiErrorResponse,
   CreateCoffeeResponse,
   DeleteEvaluationResponse,
   InitResponse,
@@ -100,6 +102,7 @@ class InMemoryRedis implements RedisClientLike {
 describe('Express coffeeRoutes + Redis integration', () => {
   let redis: InMemoryRedis;
   let currentCtx: DevvitRequestContext;
+  let currentLocale: Locale;
   let currentUsername: string | undefined;
   let submittedPosts: SubmitCustomPostParams[];
   let failUserRunAs = false;
@@ -112,6 +115,7 @@ describe('Express coffeeRoutes + Redis integration', () => {
     submittedPosts = [];
     failUserRunAs = false;
     nextPostSeq = 1;
+    currentLocale = 'en';
     currentUsername = 'barista_alex';
     currentCtx = {
       postId: 't3_hub001',
@@ -136,6 +140,7 @@ describe('Express coffeeRoutes + Redis integration', () => {
 
     const app = createExpressApp({
       getContext: () => currentCtx,
+      getSubredditLocale: async () => currentLocale,
       redis,
       reddit: redditMock,
     });
@@ -351,5 +356,56 @@ describe('Express coffeeRoutes + Redis integration', () => {
       body: JSON.stringify({ coffee: { name: 'A' } }),
     });
     expect(invalidCoffeeRes.status).toBe(400);
+  });
+
+  it('respeita o idioma configurado do subreddit nos posts e X-App-Locale nos erros da API', async () => {
+    currentLocale = 'es';
+    const initRes = await fetch(`${baseUrl}/api/init`);
+    const initData = (await initRes.json()) as InitResponse;
+    expect(initData.defaultLocale).toBe('es');
+
+    // Erro de validação deve usar o cabeçalho X-App-Locale (pt-BR)
+    const errRes = await fetch(`${baseUrl}/api/coffees`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-App-Locale': 'pt-BR',
+      },
+      body: JSON.stringify({ coffee: { name: 'A' } }),
+    });
+    expect(errRes.status).toBe(400);
+    const errBody = (await errRes.json()) as ApiErrorResponse;
+    expect(errBody.error).toBe('Os metadados do café são inválidos.');
+
+    // Post criado no subreddit deve usar o idioma do subreddit (es), mesmo com X-App-Locale diferente
+    const createRes = await fetch(`${baseUrl}/api/coffees`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-App-Locale': 'en',
+      },
+      body: JSON.stringify({
+        coffee: {
+          name: 'Finca La Pradera',
+          roasterOrProducer: 'Tostadores Andinos',
+          originRegion: 'Huila, Colombia',
+          variety: 'Pink Bourbon',
+          process: 'lavado',
+          roastLevel: 'media_clara',
+          brewMethod: 'v60',
+        },
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    expect(submittedPosts[0]?.title).toContain('| Catación SCA');
+    expect(submittedPosts[0]?.userGeneratedContent?.text).toContain('Tueste: Medio-Claro');
+
+    // Rota interna /internal/menu/post-create usa o idioma do subreddit (pt-BR)
+    currentLocale = 'pt-BR';
+    const menuRes = await fetch(`${baseUrl}/internal/menu/post-create`, {
+      method: 'POST',
+    });
+    expect(menuRes.status).toBe(200);
+    expect(submittedPosts[1]?.title).toContain('Avaliação Sensorial SCA');
   });
 });

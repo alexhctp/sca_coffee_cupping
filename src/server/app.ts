@@ -1,4 +1,10 @@
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
+import {
+  DEFAULT_LOCALE,
+  getTranslations,
+  resolveLocale,
+  type Locale,
+} from '../shared/i18n/index.js';
 import { createCoffeeRouter, type DevvitRequestContext } from './routes/coffeeRoutes.js';
 import { createInternalRouter } from './routes/internalRoutes.js';
 import {
@@ -12,6 +18,7 @@ import {
 
 export interface ServerAppDeps {
   getContext: () => DevvitRequestContext;
+  getSubredditLocale?: () => Promise<Locale>;
   redis: RedisClientLike;
   reddit: RedditClientLike;
 }
@@ -23,11 +30,14 @@ export function createExpressApp(deps: ServerAppDeps): Express {
 
   const repository = new CoffeeRepository(deps.redis);
   const redditService = new RedditService(deps.reddit);
+  const getSubredditLocale =
+    deps.getSubredditLocale ?? (async () => DEFAULT_LOCALE);
 
   app.use(
     '/api',
     createCoffeeRouter({
       getContext: deps.getContext,
+      getSubredditLocale,
       repository,
       redditService,
     })
@@ -37,13 +47,15 @@ export function createExpressApp(deps: ServerAppDeps): Express {
     '/internal',
     createInternalRouter({
       getContext: deps.getContext,
+      getSubredditLocale,
       redditService,
     })
   );
 
-  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     console.error('[Express Error]', err);
-    res.status(500).json({ error: 'Erro interno inesperado no servidor.' });
+    const locale = resolveLocale(req.header('x-app-locale'), DEFAULT_LOCALE);
+    res.status(500).json({ error: getTranslations(locale).server.unexpectedError });
   });
 
   return app;

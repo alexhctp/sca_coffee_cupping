@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { formatScore } from '@shared/domain/scaCalculator.js';
 import { getClassificationLabel } from '@shared/i18n/index.js';
 import { useI18n } from './i18n/I18nContext.js';
@@ -11,26 +11,61 @@ import { CommunityEvaluationsList } from './components/CommunityEvaluationsList.
 import { NewCoffeeForm } from './components/NewCoffeeForm.js';
 import { EmptyHubView } from './components/EmptyHubView.js';
 import { LanguageSelector } from './components/LanguageSelector.js';
+import {
+  InlineCoffeeCard,
+  type InlineTargetTab,
+} from './components/InlineCoffeeCard.js';
 
-type ActiveTab = 'overview' | 'evaluate' | 'community' | 'new_coffee';
+type ActiveTab = InlineTargetTab;
 type ChartView = 'radar' | 'bars';
 
 const UI_STATE_STORAGE_KEY = 'sca_ui_nav_state';
+const PENDING_EXPAND_STORAGE_KEY = 'sca_pending_expand_intent';
+const PENDING_INTENT_TTL_MS = 30_000;
 
-function readStoredNavState(): { activeTab: ActiveTab; hubShowCreate: boolean } {
+interface StoredNavState {
+  activeTab: ActiveTab;
+  hubShowCreate: boolean;
+}
+
+function isValidTab(raw: unknown): raw is ActiveTab {
+  return (
+    raw === 'overview' ||
+    raw === 'evaluate' ||
+    raw === 'community' ||
+    raw === 'new_coffee'
+  );
+}
+
+function readStoredNavState(): StoredNavState {
+  // Check short-lived cross-webview intent first (handles inline -> expanded reload on Reddit)
+  try {
+    const pendingRaw = window.localStorage.getItem(PENDING_EXPAND_STORAGE_KEY);
+    if (pendingRaw) {
+      window.localStorage.removeItem(PENDING_EXPAND_STORAGE_KEY);
+      const pending = JSON.parse(pendingRaw) as Partial<
+        StoredNavState & { ts: number }
+      >;
+      if (
+        typeof pending.ts === 'number' &&
+        Date.now() - pending.ts <= PENDING_INTENT_TTL_MS
+      ) {
+        return {
+          activeTab: isValidTab(pending.activeTab) ? pending.activeTab : 'overview',
+          hubShowCreate: Boolean(pending.hubShowCreate),
+        };
+      }
+    }
+  } catch {
+    // Ignore when localStorage is restricted
+  }
+
   try {
     const raw = window.sessionStorage.getItem(UI_STATE_STORAGE_KEY);
     if (!raw) return { activeTab: 'overview', hubShowCreate: false };
-    const parsed = JSON.parse(raw) as Partial<{
-      activeTab: ActiveTab;
-      hubShowCreate: boolean;
-    }>;
-    const validTabs: ActiveTab[] = ['overview', 'evaluate', 'community', 'new_coffee'];
+    const parsed = JSON.parse(raw) as Partial<StoredNavState>;
     return {
-      activeTab:
-        parsed.activeTab && validTabs.includes(parsed.activeTab)
-          ? parsed.activeTab
-          : 'overview',
+      activeTab: isValidTab(parsed.activeTab) ? parsed.activeTab : 'overview',
       hubShowCreate: Boolean(parsed.hubShowCreate),
     };
   } catch {
@@ -49,6 +84,21 @@ function writeStoredNavState(activeTab: ActiveTab, hubShowCreate: boolean): void
   }
 }
 
+function writePendingExpandIntent(
+  activeTab: ActiveTab,
+  hubShowCreate: boolean
+): void {
+  writeStoredNavState(activeTab, hubShowCreate);
+  try {
+    window.localStorage.setItem(
+      PENDING_EXPAND_STORAGE_KEY,
+      JSON.stringify({ activeTab, hubShowCreate, ts: Date.now() })
+    );
+  } catch {
+    // Ignore if webview restricts localStorage
+  }
+}
+
 export function App() {
   const { locale, t } = useI18n();
   const {
@@ -60,6 +110,7 @@ export function App() {
     statusMessage,
     webViewMode,
     reload,
+    openExpandedMode,
     toggleExpandedMode,
     fetchSortedEvaluations,
     saveMyEvaluation,
@@ -76,22 +127,57 @@ export function App() {
   );
   const scrollShellRef = useRef<HTMLDivElement>(null);
 
+  const isExpanded = webViewMode === 'expanded';
+  const shellClassName = isExpanded ? 'app-scroll-shell' : 'app-inline-shell';
+
   useEffect(() => {
     writeStoredNavState(activeTab, hubShowCreate);
   }, [activeTab, hubShowCreate]);
 
   useEffect(() => {
-    scrollShellRef.current?.scrollTo({ top: 0 });
-  }, [activeTab, hubShowCreate]);
+    if (isExpanded) {
+      scrollShellRef.current?.scrollTo({ top: 0 });
+    }
+  }, [activeTab, hubShowCreate, isExpanded]);
+
+  // Open Expanded Mode directly on a specific Coffee Post tab from Inline Mode
+  const handleOpenExpandedTab = (
+    e: MouseEvent<HTMLButtonElement>,
+    targetTab: ActiveTab
+  ) => {
+    setActiveTab(targetTab);
+    writePendingExpandIntent(targetTab, false);
+    openExpandedMode(e.nativeEvent, data?.coffee?.name);
+  };
+
+  // Open Expanded Mode directly into the Hub New Coffee form from Inline Mode
+  const handleStartCreateFromHub = (e: MouseEvent<HTMLButtonElement>) => {
+    setHubShowCreate(true);
+    if (!isExpanded) {
+      writePendingExpandIntent('overview', true);
+      openExpandedMode(e.nativeEvent, t.ui.nav.expandedNewCoffeeTitle);
+    }
+  };
+
+  // Toggle Hub expanded/inline cleanly
+  const handleToggleHubExpand = (e: MouseEvent<HTMLButtonElement>) => {
+    if (!isExpanded) {
+      writePendingExpandIntent('overview', false);
+      openExpandedMode(e.nativeEvent, t.ui.nav.expandedHubTitle);
+    } else {
+      setHubShowCreate(false);
+      toggleExpandedMode(e.nativeEvent, t.ui.nav.expandedHubTitle);
+    }
+  };
 
   if (loading) {
     return (
-      <div ref={scrollShellRef} className="app-scroll-shell">
-        <main className="mx-auto max-w-3xl p-4 pb-10">
+      <div ref={scrollShellRef} className={shellClassName}>
+        <main className="mx-auto w-full max-w-3xl p-4">
           <div className="space-y-3 animate-pulse">
-            <div className="h-28 rounded-2xl bg-[#efe5d8]" />
+            <div className="h-24 rounded-2xl bg-[#efe5d8]" />
             <div className="h-10 rounded-xl bg-[#efe5d8]" />
-            <div className="h-64 rounded-2xl bg-[#efe5d8]" />
+            <div className="h-44 rounded-2xl bg-[#efe5d8]" />
           </div>
         </main>
       </div>
@@ -100,11 +186,11 @@ export function App() {
 
   if (error || !data) {
     return (
-      <div ref={scrollShellRef} className="app-scroll-shell">
-        <main className="mx-auto max-w-3xl p-4 pb-10">
+      <div ref={scrollShellRef} className={shellClassName}>
+        <main className="mx-auto flex w-full max-w-3xl flex-1 items-center justify-center p-4">
           <div
             role="alert"
-            className="rounded-2xl border border-red-300 bg-red-50 p-5 text-center"
+            className="w-full rounded-2xl border border-red-300 bg-red-50 p-5 text-center"
           >
             <p className="text-sm font-bold text-red-900">
               {t.ui.common.errorLoadTitle}
@@ -128,12 +214,18 @@ export function App() {
   // Hub Post (no linked coffee yet)
   if (!data.coffee) {
     return (
-      <div ref={scrollShellRef} className="app-scroll-shell">
-        <main className="mx-auto max-w-3xl p-3 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:p-4 sm:pb-10">
+      <div ref={scrollShellRef} className={shellClassName}>
+        <main
+          className={`mx-auto w-full max-w-3xl ${
+            isExpanded
+              ? 'p-3 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:p-4 sm:pb-10'
+              : 'p-2.5 sm:p-3.5'
+          }`}
+        >
           <div aria-live="polite" className="visually-hidden">
             {statusMessage ?? ''}
           </div>
-          {hubShowCreate ? (
+          {isExpanded && hubShowCreate ? (
             <div className="space-y-3">
               <div className="sticky top-0 z-10 -mx-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#e7ddd2] bg-[#faf6f1]/95 px-3 py-2 backdrop-blur-xs sm:-mx-4 sm:px-4">
                 <button
@@ -155,9 +247,7 @@ export function App() {
                     }
                     className="min-h-[34px] rounded-lg border border-[#dfd2c3] bg-white px-2.5 py-1 text-xs font-medium text-[#4a3428] hover:bg-[#f2e8dc] transition-colors"
                   >
-                    {webViewMode === 'expanded'
-                      ? t.ui.common.collapse
-                      : t.ui.common.fullscreen}
+                    {t.ui.common.collapse}
                   </button>
                 </div>
               </div>
@@ -171,10 +261,8 @@ export function App() {
             <EmptyHubView
               recentCoffees={data.recentCoffees}
               webViewMode={webViewMode}
-              onStartCreateCoffee={() => setHubShowCreate(true)}
-              onToggleExpand={(e) =>
-                toggleExpandedMode(e.nativeEvent, t.ui.nav.expandedHubTitle)
-              }
+              onStartCreateCoffee={handleStartCreateFromHub}
+              onToggleExpand={handleToggleHubExpand}
             />
           )}
         </main>
@@ -182,6 +270,24 @@ export function App() {
     );
   }
 
+  // Inline Coffee Post: compact, non-scrolling preview with direct Expanded Mode triggers
+  if (!isExpanded) {
+    return (
+      <div className="app-inline-shell">
+        <div aria-live="polite" className="visually-hidden">
+          {statusMessage ?? ''}
+        </div>
+        <InlineCoffeeCard
+          coffee={data.coffee}
+          aggregate={data.aggregate}
+          myEvaluation={data.myEvaluation}
+          onOpenExpandedTab={handleOpenExpandedTab}
+        />
+      </div>
+    );
+  }
+
+  // Expanded Coffee Post: full interactive multi-tab experience with dedicated scrolling
   const totalEvals = data.aggregate?.totalEvaluations ?? 0;
   const scoreRange =
     data.aggregate &&

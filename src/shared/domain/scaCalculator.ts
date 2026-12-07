@@ -7,6 +7,7 @@ import {
 import {
   BREW_METHOD_OPTIONS,
   COFFEE_PROCESS_OPTIONS,
+  MAX_PHOTO_ATTACHMENTS,
   ROAST_LEVEL_OPTIONS,
   SCA_ATTRIBUTES,
   SCA_ATTRIBUTE_STEP,
@@ -122,6 +123,58 @@ export function calculateScaScore(
   };
 }
 
+export function isValidPhotoUrl(value: unknown): value is string {
+  if (typeof value !== 'string') {
+    return false;
+  }
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > 2048) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function validatePhotoUrls(
+  raw: unknown,
+  locale: Locale,
+  errors: string[]
+): string[] | undefined {
+  if (raw === undefined || raw === null) {
+    return undefined;
+  }
+  const t = getTranslations(locale).validation;
+  if (!Array.isArray(raw)) {
+    errors.push(t.photosMustBeList);
+    return undefined;
+  }
+  if (raw.length > MAX_PHOTO_ATTACHMENTS) {
+    errors.push(t.photosMaxCount(MAX_PHOTO_ATTACHMENTS));
+    return undefined;
+  }
+  const validUrls: string[] = [];
+  let hasInvalid = false;
+  for (const item of raw) {
+    if (!isValidPhotoUrl(item)) {
+      hasInvalid = true;
+    } else {
+      const normalized = item.trim();
+      if (!validUrls.includes(normalized)) {
+        validUrls.push(normalized);
+      }
+    }
+  }
+  if (hasInvalid) {
+    errors.push(t.invalidPhotoUrl);
+    return undefined;
+  }
+  return validUrls.length > 0 ? validUrls : undefined;
+}
+
 export function validateScaEvaluationInput(
   input: unknown,
   locale: Locale = DEFAULT_LOCALE
@@ -203,6 +256,8 @@ export function validateScaEvaluationInput(
     }
   }
 
+  const photoUrls = validatePhotoUrls(record.photoUrls, locale, errors);
+
   if (errors.length > 0) {
     return { ok: false, errors };
   }
@@ -213,6 +268,7 @@ export function validateScaEvaluationInput(
       attributes: sanitizedAttributes,
       defects: { taintCups, faultCups },
       ...(tastingNotes ? { tastingNotes } : {}),
+      ...(photoUrls ? { photoUrls } : {}),
     },
   };
 }
@@ -336,6 +392,8 @@ export function validateCoffeeSampleInput(
     }
   }
 
+  const photoUrls = validatePhotoUrls(record.photoUrls, locale, errors);
+
   if (errors.length > 0) {
     return { ok: false, errors };
   }
@@ -353,6 +411,7 @@ export function validateCoffeeSampleInput(
       brewMethod: rawMethod as BrewMethod,
       ...(brewMethodCustom ? { brewMethodCustom } : {}),
       ...(description ? { description } : {}),
+      ...(photoUrls ? { photoUrls } : {}),
     },
   };
 }

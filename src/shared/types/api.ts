@@ -66,6 +66,15 @@ export interface RecentCoffeesResponse {
   coffees: RecentCoffeeSummary[];
 }
 
+export interface UploadPhotoRequest {
+  dataUrl: string;
+}
+
+export interface UploadPhotoResponse {
+  mediaId: string;
+  mediaUrl: string;
+}
+
 export interface ApiErrorResponse {
   error: string;
   details?: string[];

@@ -18,6 +18,7 @@ import type {
   InitResponse,
   ListEvaluationsResponse,
   RecentCoffeesResponse,
+  UploadPhotoResponse,
   UpsertEvaluationResponse,
 } from '../../shared/types/api.js';
 import type { CoffeeSample, ScaEvaluation } from '../../shared/types/sca.js';
@@ -30,12 +31,24 @@ export interface DevvitRequestContext {
   subredditName?: string;
 }
 
+export interface MediaClientLike {
+  upload(opts: { url: string; type: 'image' | 'gif' | 'video' }): Promise<{
+    mediaId: string;
+    mediaUrl: string;
+  }>;
+}
+
 export interface CoffeeRoutesDeps {
   getContext: () => DevvitRequestContext;
   getSubredditLocale?: () => Promise<Locale>;
   repository: CoffeeRepository;
   redditService: RedditService;
+  media?: MediaClientLike;
 }
+
+const IMAGE_DATA_URL_RE =
+  /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\s]+$/;
+const MAX_BASE64_DATA_URL_LENGTH = 5_600_000; // ~4 MB binary image
 
 function parseSortParam(raw: unknown): EvaluationSortOption {
   if (raw === 'highest' || raw === 'lowest' || raw === 'recent') {
@@ -190,6 +203,9 @@ export function createCoffeeRouter(deps: CoffeeRoutesDeps): Router {
         defects: validation.value.defects,
         ...(validation.value.tastingNotes
           ? { tastingNotes: validation.value.tastingNotes }
+          : {}),
+        ...(validation.value.photoUrls
+          ? { photoUrls: validation.value.photoUrls }
           : {}),
         score,
         createdAt: existing?.createdAt ?? now,
@@ -366,6 +382,9 @@ export function createCoffeeRouter(deps: CoffeeRoutesDeps): Router {
           ...(initialEvalInput.value.tastingNotes
             ? { tastingNotes: initialEvalInput.value.tastingNotes }
             : {}),
+          ...(initialEvalInput.value.photoUrls
+            ? { photoUrls: initialEvalInput.value.photoUrls }
+            : {}),
           score: evalScore,
           createdAt: now,
           updatedAt: now,
@@ -383,6 +402,51 @@ export function createCoffeeRouter(deps: CoffeeRoutesDeps): Router {
     } catch (error) {
       console.error('[POST /api/coffees] Error:', error);
       sendError(res, 500, t.createCoffeeFailed);
+    }
+  });
+
+  router.post('/media/upload', async (req: Request, res: Response) => {
+    const { requestLocale } = await resolveRequestLocales(req);
+    const t = getTranslations(requestLocale).server;
+    try {
+      const ctx = deps.getContext();
+      if (!ctx.userId) {
+        sendError(res, 401, t.authRequiredUploadPhoto);
+        return;
+      }
+      if (!deps.media) {
+        sendError(res, 500, t.uploadPhotoFailed);
+        return;
+      }
+
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const rawDataUrl = body.dataUrl;
+      if (typeof rawDataUrl !== 'string') {
+        sendError(res, 400, t.invalidPhotoData);
+        return;
+      }
+      const trimmed = rawDataUrl.trim();
+      if (trimmed.length > MAX_BASE64_DATA_URL_LENGTH) {
+        sendError(res, 413, t.photoTooLarge);
+        return;
+      }
+      if (!IMAGE_DATA_URL_RE.test(trimmed)) {
+        sendError(res, 400, t.invalidPhotoData);
+        return;
+      }
+
+      const uploaded = await deps.media.upload({
+        url: trimmed,
+        type: 'image',
+      });
+      const payload: UploadPhotoResponse = {
+        mediaId: uploaded.mediaId,
+        mediaUrl: uploaded.mediaUrl,
+      };
+      res.status(201).json(payload);
+    } catch (error) {
+      console.error('[POST /api/media/upload] Error:', error);
+      sendError(res, 500, t.uploadPhotoFailed);
     }
   });
 

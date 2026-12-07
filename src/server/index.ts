@@ -2,12 +2,14 @@ import {
   context,
   createServer,
   getServerPort,
+  media,
   reddit,
   redis,
   settings,
 } from '@devvit/web/server';
 import { DEFAULT_LOCALE, resolveLocale, type Locale } from '../shared/i18n/index.js';
 import { createExpressApp } from './app.js';
+import type { MediaClientLike } from './routes/coffeeRoutes.js';
 import type { RedisClientLike } from './services/coffeeRepository.js';
 import type { RedditClientLike } from './services/redditService.js';
 
@@ -27,6 +29,7 @@ const app = createExpressApp({
   },
   redis: redis as unknown as RedisClientLike,
   reddit: reddit as unknown as RedditClientLike,
+  media: media as unknown as MediaClientLike,
 });
 
 const server = createServer(app);

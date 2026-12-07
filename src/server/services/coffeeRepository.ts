@@ -219,6 +219,12 @@ export class CoffeeRepository {
         originRegion: coffee.originRegion,
         process: coffee.process,
         ...(coffee.processCustom ? { processCustom: coffee.processCustom } : {}),
+        ...(coffee.photoUrls && coffee.photoUrls.length > 0
+          ? {
+              coverPhotoUrl: coffee.photoUrls[0],
+              photoCount: coffee.photoUrls.length,
+            }
+          : {}),
         totalEvaluations: aggregate.totalEvaluations,
         averageFinalScore: aggregate.averageFinalScore,
         classification: aggregate.classification,

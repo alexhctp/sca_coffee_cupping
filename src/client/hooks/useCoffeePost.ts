@@ -74,6 +74,13 @@ export function useCoffeePost() {
     }
   });
 
+  // Sync root data-view-mode so CSS enables internal scroll ONLY in expanded mode
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.viewMode = webViewMode;
+    }
+  }, [webViewMode]);
+
   const loadInit = useCallback(async () => {
     const activeLocale = localeRef.current;
     const toasts = getTranslations(activeLocale).ui.toasts;
@@ -108,7 +115,13 @@ export function useCoffeePost() {
       }
     };
     window.addEventListener('focus', syncMode);
-    return () => window.removeEventListener('focus', syncMode);
+    window.addEventListener('resize', syncMode);
+    document.addEventListener('visibilitychange', syncMode);
+    return () => {
+      window.removeEventListener('focus', syncMode);
+      window.removeEventListener('resize', syncMode);
+      document.removeEventListener('visibilitychange', syncMode);
+    };
   }, []);
 
   const announce = useCallback((msg: string) => {
@@ -116,25 +129,36 @@ export function useCoffeePost() {
     safeShowToast(msg);
   }, []);
 
-  const toggleExpandedMode = useCallback(
+  const openExpandedMode = useCallback(
     (nativeEvent: MouseEvent, title?: string) => {
       try {
-        if (webViewMode === 'expanded') {
-          exitExpandedMode(nativeEvent);
-          setWebViewMode('inline');
-        } else {
-          requestExpandedMode(
-            nativeEvent,
-            'default',
-            title ? { title } : undefined
-          );
-          setWebViewMode('expanded');
-        }
+        requestExpandedMode(
+          nativeEvent,
+          'default',
+          title ? { title } : undefined
+        );
       } catch {
-        // Ignore when running outside Reddit webview
+        // Fallback when running outside Reddit webview
+      }
+      setWebViewMode('expanded');
+    },
+    []
+  );
+
+  const toggleExpandedMode = useCallback(
+    (nativeEvent: MouseEvent, title?: string) => {
+      if (webViewMode === 'expanded') {
+        try {
+          exitExpandedMode(nativeEvent);
+        } catch {
+          // Fallback when running outside Reddit webview
+        }
+        setWebViewMode('inline');
+      } else {
+        openExpandedMode(nativeEvent, title);
       }
     },
-    [webViewMode]
+    [webViewMode, openExpandedMode]
   );
 
   const fetchSortedEvaluations = useCallback(
@@ -281,6 +305,7 @@ export function useCoffeePost() {
     statusMessage,
     webViewMode,
     reload: loadInit,
+    openExpandedMode,
     toggleExpandedMode,
     fetchSortedEvaluations,
     saveMyEvaluation,

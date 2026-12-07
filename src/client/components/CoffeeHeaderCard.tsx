@@ -9,6 +9,7 @@ import {
 import { formatScore } from '@shared/domain/scaCalculator.js';
 import { useI18n } from '../i18n/I18nContext.js';
 import { LanguageSelector } from './LanguageSelector.js';
+import { PhotoGallery } from './PhotoGallery.js';
 import { ScaClassificationBadge } from './ScaClassificationBadge.js';
 
 interface CoffeeHeaderCardProps {
@@ -100,6 +101,12 @@ export function CoffeeHeaderCard({
         <p className="mt-2 rounded-lg bg-[#faf6f1] px-2.5 py-1.5 text-xs text-[#5d493e]">
           {coffee.description}
         </p>
+      )}
+
+      {coffee.photoUrls && coffee.photoUrls.length > 0 && (
+        <div className="mt-2.5">
+          <PhotoGallery photos={coffee.photoUrls} />
+        </div>
       )}
     </header>
   );

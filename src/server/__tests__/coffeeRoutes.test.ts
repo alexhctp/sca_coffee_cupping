@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createExpressApp } from '../app.js';
-import type { DevvitRequestContext } from '../routes/coffeeRoutes.js';
+import type {
+  DevvitRequestContext,
+  MediaClientLike,
+} from '../routes/coffeeRoutes.js';
 import type { RedisClientLike } from '../services/coffeeRepository.js';
 import type {
   RedditClientLike,
@@ -16,6 +19,7 @@ import type {
   DeleteEvaluationResponse,
   InitResponse,
   ListEvaluationsResponse,
+  UploadPhotoResponse,
   UpsertEvaluationResponse,
 } from '../../shared/types/api.js';
 
@@ -138,11 +142,23 @@ describe('Express coffeeRoutes + Redis integration', () => {
       },
     };
 
+    let nextMediaSeq = 1;
+    const mediaMock: MediaClientLike = {
+      upload: async () => {
+        const id = `media_${nextMediaSeq++}`;
+        return {
+          mediaId: id,
+          mediaUrl: `https://i.redd.it/${id}.jpg`,
+        };
+      },
+    };
+
     const app = createExpressApp({
       getContext: () => currentCtx,
       getSubredditLocale: async () => currentLocale,
       redis,
       reddit: redditMock,
+      media: mediaMock,
     });
 
     await new Promise<void>((resolve) => {
@@ -407,5 +423,73 @@ describe('Express coffeeRoutes + Redis integration', () => {
     });
     expect(menuRes.status).toBe(200);
     expect(submittedPosts[1]?.title).toContain('Avaliação Sensorial SCA');
+  });
+
+  it('permite upload de foto via /api/media/upload e persiste até 4 fotos opcionais em cafés e avaliações', async () => {
+    const uploadRes = await fetch(`${baseUrl}/api/media/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      }),
+    });
+    expect(uploadRes.status).toBe(201);
+    const uploaded = (await uploadRes.json()) as UploadPhotoResponse;
+    expect(uploaded.mediaUrl).toBe('https://i.redd.it/media_1.jpg');
+
+    const badUpload = await fetch(`${baseUrl}/api/media/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataUrl: 'data:text/plain;base64,SGVsbG8=' }),
+    });
+    expect(badUpload.status).toBe(400);
+
+    const createRes = await fetch(`${baseUrl}/api/coffees`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        coffee: {
+          name: 'Café com Fotos',
+          roasterOrProducer: 'Torrefação Sul',
+          originRegion: 'Mantiqueira',
+          variety: 'Bourbon',
+          process: 'natural',
+          roastLevel: 'media_clara',
+          brewMethod: 'v60',
+          photoUrls: [uploaded.mediaUrl, 'https://i.redd.it/media_2.jpg'],
+        },
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as CreateCoffeeResponse;
+    expect(created.coffee.photoUrls).toEqual([
+      'https://i.redd.it/media_1.jpg',
+      'https://i.redd.it/media_2.jpg',
+    ]);
+
+    // Recent coffees inclui coverPhotoUrl
+    const recentRes = await fetch(`${baseUrl}/api/coffees/recent`);
+    const recentBody = (await recentRes.json()) as {
+      coffees: Array<{ coverPhotoUrl?: string; photoCount?: number }>;
+    };
+    expect(recentBody.coffees[0]?.coverPhotoUrl).toBe('https://i.redd.it/media_1.jpg');
+    expect(recentBody.coffees[0]?.photoCount).toBe(2);
+
+    // Avaliação com fotos opcionais
+    currentCtx = { ...currentCtx, postId: created.postId };
+    const evalRes = await fetch(`${baseUrl}/api/coffee/evaluations/me`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        attributes: DEFAULT_SCA_ATTRIBUTES,
+        defects: { taintCups: 0, faultCups: 0 },
+        photoUrls: ['https://i.redd.it/eval_photo_1.jpg'],
+      }),
+    });
+    expect(evalRes.status).toBe(200);
+    const savedEval = (await evalRes.json()) as UpsertEvaluationResponse;
+    expect(savedEval.evaluation.photoUrls).toEqual([
+      'https://i.redd.it/eval_photo_1.jpg',
+    ]);
   });
 });

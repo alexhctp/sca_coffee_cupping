@@ -7,6 +7,7 @@ import {
 } from '@shared/i18n/index.js';
 import { formatScore } from '@shared/domain/scaCalculator.js';
 import { useI18n } from '../i18n/I18nContext.js';
+import { PhotoGallery } from './PhotoGallery.js';
 import { ScaClassificationBadge } from './ScaClassificationBadge.js';
 
 interface CommunityEvaluationsListProps {
@@ -97,6 +98,11 @@ export function CommunityEvaluationsList({
                         • {formatLocalizedDate(ev.updatedAt, locale)}
                         {wasEdited ? t.ui.communityList.editedSuffix : ''}
                       </span>
+                      {ev.photoUrls && ev.photoUrls.length > 0 && (
+                        <span className="rounded-full bg-[#f4ece2] px-1.5 py-0.5 text-[10px] font-semibold text-[#5d493e]">
+                          📷 {ev.photoUrls.length}
+                        </span>
+                      )}
                     </div>
                     {ev.tastingNotes && (
                       <p className="mt-0.5 line-clamp-1 text-xs text-[#5d493e]">
@@ -123,6 +129,12 @@ export function CommunityEvaluationsList({
                     <strong>{t.ui.communityList.tastingNotesLabel}</strong>{' '}
                     {ev.tastingNotes}
                   </p>
+                )}
+
+                {ev.photoUrls && ev.photoUrls.length > 0 && (
+                  <div className="mb-2.5">
+                    <PhotoGallery photos={ev.photoUrls} compact />
+                  </div>
                 )}
 
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">

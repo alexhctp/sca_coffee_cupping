@@ -22,6 +22,7 @@ import {
 } from '@shared/domain/scaCalculator.js';
 import { useI18n } from '../i18n/I18nContext.js';
 import { safeNavigateTo } from '../hooks/useCoffeePost.js';
+import { PhotoAttachmentField } from './PhotoAttachmentField.js';
 import { ScaAttributeInput } from './ScaAttributeInput.js';
 import { ScaClassificationBadge } from './ScaClassificationBadge.js';
 
@@ -61,6 +62,7 @@ export function NewCoffeeForm({
   const [brewMethod, setBrewMethod] = useState<BrewMethod>('cupping_sca');
   const [brewMethodCustom, setBrewMethodCustom] = useState('');
   const [description, setDescription] = useState('');
+  const [photoUrls, setPhotoUrls] = useState<string[]>([]);
 
   const [includeInitialEval, setIncludeInitialEval] = useState(false);
   const [attributes, setAttributes] = useState<ScaAttributes>({
@@ -123,6 +125,7 @@ export function NewCoffeeForm({
               setOriginRegion('');
               setVariety('');
               setDescription('');
+              setPhotoUrls([]);
               setTastingNotes('');
               setIncludeInitialEval(false);
             }}
@@ -150,6 +153,7 @@ export function NewCoffeeForm({
       brewMethod,
       ...(brewMethod === 'outro' ? { brewMethodCustom } : {}),
       ...(description.trim() ? { description: description.trim() } : {}),
+      ...(photoUrls.length > 0 ? { photoUrls } : {}),
     };
 
     const validation = validateCoffeeSampleInput(samplePayload, locale);
@@ -418,6 +422,15 @@ export function NewCoffeeForm({
               onChange={(e) => setDescription(e.target.value)}
               placeholder={t.ui.newCoffeeForm.descriptionPlaceholder}
               className="mt-1 w-full rounded-xl border border-[#d6c7b7] bg-[#faf6f1] px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div className="sm:col-span-2 border-t border-[#efe5d8] pt-3">
+            <PhotoAttachmentField
+              photos={photoUrls}
+              onChange={setPhotoUrls}
+              helperText={t.ui.photos.coffeeHelper}
+              disabled={submitting}
             />
           </div>
         </div>

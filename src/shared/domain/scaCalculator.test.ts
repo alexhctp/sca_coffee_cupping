@@ -190,6 +190,57 @@ describe('scaCalculator', () => {
       });
       expect(missingCustom.ok).toBe(false);
     });
+
+    it('aceita até 4 fotos opcionais HTTPS e rejeita mais de 4 ou URLs inválidas', () => {
+      const baseSample = {
+        name: 'Lote Especial',
+        roasterOrProducer: 'Torra Local',
+        originRegion: 'Sul de Minas',
+        variety: 'Catuaí',
+        process: 'natural',
+        roastLevel: 'media',
+        brewMethod: 'v60',
+      };
+
+      const fourPhotos = validateCoffeeSampleInput({
+        ...baseSample,
+        photoUrls: [
+          'https://i.redd.it/photo1.jpg',
+          'https://i.redd.it/photo2.jpg',
+          'https://i.redd.it/photo3.jpg',
+          'https://i.redd.it/photo4.jpg',
+        ],
+      });
+      expect(fourPhotos.ok).toBe(true);
+      if (fourPhotos.ok) {
+        expect(fourPhotos.value.photoUrls).toHaveLength(4);
+      }
+
+      const fivePhotos = validateCoffeeSampleInput(
+        {
+          ...baseSample,
+          photoUrls: [
+            'https://i.redd.it/1.jpg',
+            'https://i.redd.it/2.jpg',
+            'https://i.redd.it/3.jpg',
+            'https://i.redd.it/4.jpg',
+            'https://i.redd.it/5.jpg',
+          ],
+        },
+        'pt-BR'
+      );
+      expect(fivePhotos.ok).toBe(false);
+      if (!fivePhotos.ok) {
+        expect(fivePhotos.errors[0]).toContain('4');
+      }
+
+      const badUrl = validateScaEvaluationInput({
+        attributes: DEFAULT_SCA_ATTRIBUTES,
+        defects: { taintCups: 0, faultCups: 0 },
+        photoUrls: ['javascript:alert(1)'],
+      });
+      expect(badUrl.ok).toBe(false);
+    });
   });
 
   describe('computeCommunityAggregate', () => {

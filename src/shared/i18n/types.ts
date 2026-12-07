@@ -58,6 +58,9 @@ export interface Translations {
     invalidBrewMethod: string;
     descriptionMustBeText: string;
     descriptionMaxLength: string;
+    photosMustBeList: string;
+    photosMaxCount: (max: number) => string;
+    invalidPhotoUrl: string;
   };
   server: {
     unexpectedError: string;
@@ -78,6 +81,10 @@ export interface Translations {
     createRateLimit: (seconds: number) => string;
     createCoffeeFailed: string;
     listRecentCoffeesFailed: string;
+    authRequiredUploadPhoto: string;
+    invalidPhotoData: string;
+    photoTooLarge: string;
+    uploadPhotoFailed: string;
     defaultRedditUsername: string;
     internal: {
       missingSubredditName: string;
@@ -105,6 +112,7 @@ export interface Translations {
       expand: string;
       collapse: string;
       fullscreen: string;
+      openFullView: string;
       retry: string;
       errorLoadTitle: string;
       errorUnknown: string;
@@ -139,6 +147,10 @@ export interface Translations {
       createButton: string;
       recentCoffeesTitle: string;
       scoresCount: (count: number) => string;
+      viewAllCoffees: string;
+      prevPageAria: string;
+      nextPageAria: string;
+      pageIndicator: (page: number, totalPages: number) => string;
     };
     overview: {
       profileTitle: string;
@@ -272,6 +284,29 @@ export interface Translations {
       evaluationSaved: (score: string, classificationLabel: string) => string;
       evaluationDeleted: string;
       coffeeCreated: (coffeeName: string) => string;
+    };
+    photos: {
+      sectionLabel: string;
+      coffeeHelper: string;
+      evaluationHelper: string;
+      countBadge: (count: number, max: number) => string;
+      addButton: string;
+      uploading: string;
+      removePhotoAria: (index: number) => string;
+      photoAlt: (index: number) => string;
+      openPhotoAria: (index: number) => string;
+      modalTitle: string;
+      modalDescription: (remaining: number) => string;
+      modalFieldLabel: (index: number) => string;
+      modalSubmit: string;
+      modalCancel: string;
+      uploadErrorFallback: string;
+      invalidFileType: string;
+      maxReached: (max: number) => string;
+      lightboxCloseAria: string;
+      lightboxPrevAria: string;
+      lightboxNextAria: string;
+      galleryBadge: (count: number) => string;
     };
   };
 }

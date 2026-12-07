@@ -148,6 +148,7 @@ export const SCA_ATTRIBUTE_STEP = 0.25;
 export const SCA_TAINT_PENALTY = 2;
 export const SCA_FAULT_PENALTY = 4;
 export const SCA_MAX_DEFECT_CUPS = 20;
+export const MAX_PHOTO_ATTACHMENTS = 4;
 
 export type ScaAttributes = Record<ScaAttributeKey, number>;
 
@@ -201,6 +202,7 @@ export interface CoffeeSampleInput {
   brewMethod: BrewMethod;
   brewMethodCustom?: string;
   description?: string;
+  photoUrls?: string[];
 }
 
 export interface CoffeeSample extends CoffeeSampleInput {
@@ -215,6 +217,7 @@ export interface ScaEvaluationInput {
   attributes: ScaAttributes;
   defects: ScaDefects;
   tastingNotes?: string;
+  photoUrls?: string[];
 }
 
 export interface ScaEvaluation extends ScaEvaluationInput {
@@ -251,6 +254,8 @@ export interface RecentCoffeeSummary {
   originRegion: string;
   process: CoffeeProcess;
   processCustom?: string;
+  coverPhotoUrl?: string;
+  photoCount?: number;
   totalEvaluations: number;
   averageFinalScore: number | null;
   classification: ScaClassificationCode | null;

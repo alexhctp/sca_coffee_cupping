@@ -11,8 +11,19 @@
   --coffee-accent-soft: #fef3e7;
   --scrollbar-thumb: #7c4d32;
   --scrollbar-track: #efe5d8;
+  --target-size: 36px;
 }
 
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
+/*
+ * Inline mode (default): NEVER create a scroll container or capture wheel/touch gestures.
+ * Reddit's feed must always scroll naturally past inline custom posts.
+ */
 html,
 body,
 #root {
@@ -20,15 +31,60 @@ body,
   padding: 0;
   inline-size: 100%;
   block-size: 100%;
-  max-block-size: 100dvb;
-  overflow: hidden;
-  overscroll-behavior: none;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background-color: var(--coffee-bg);
   color: var(--coffee-espresso);
+  overflow-wrap: break-word;
 }
 
-/* Dedicated scroll container so inline & expanded mobile WebViews scroll reliably */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+/* Inline frame: clips without establishing a scroll container and lets gestures pass through */
+.app-inline-shell {
+  inline-size: 100%;
+  block-size: 100%;
+  max-block-size: 100dvb;
+  overflow: clip;
+  display: flex;
+  flex-direction: column;
+  container: inline-stage / inline-size;
+}
+
+/* Container-responsive inline coffee layout: side-by-side on wide cards, stacked on narrow phones */
+.inline-coffee-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+  align-items: center;
+}
+
+@container inline-stage (inline-size >= 520px) {
+  .inline-coffee-body {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    gap: 0.875rem;
+  }
+}
+
+/*
+ * Expanded mode only: lock root viewport and provide a dedicated smooth scroll container
+ * for full forms, 10-attribute sliders, and long community evaluation lists.
+ */
+html[data-view-mode="expanded"],
+html[data-view-mode="expanded"] body,
+html[data-view-mode="expanded"] #root {
+  max-block-size: 100dvb;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .app-scroll-shell {
   position: relative;
   inline-size: 100%;
@@ -39,7 +95,8 @@ body,
   touch-action: pan-y;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
-  scroll-padding-block: 1.5rem;
+  scroll-padding-block-start: 1.5rem;
+  scroll-padding-block-end: calc(5.5rem + env(safe-area-inset-bottom, 0px));
   container-type: scroll-state;
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
@@ -67,7 +124,7 @@ body,
   }
 }
 
-/* Scrollability affordance shadows at top & bottom of the scrollport */
+/* Scrollability affordance shadows at top & bottom of the expanded scrollport */
 .app-scroll-shell::before,
 .app-scroll-shell::after {
   content: "";
@@ -202,4 +259,9 @@ details.sca-disclosure[open] > summary .sca-chevron {
   padding: 0 !important;
   border: 0 !important;
   white-space: nowrap !important;
+}
+
+dialog.sca-lightbox::backdrop {
+  background: rgb(20 12 8 / 0.82);
+  backdrop-filter: blur(4px);
 }

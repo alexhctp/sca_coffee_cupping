@@ -13,6 +13,7 @@ import {
 import { getLocalizedScaAttributes } from '@shared/i18n/index.js';
 import { calculateScaScore, formatScore } from '@shared/domain/scaCalculator.js';
 import { useI18n } from '../i18n/I18nContext.js';
+import { PhotoAttachmentField } from './PhotoAttachmentField.js';
 import { ScaAttributeInput } from './ScaAttributeInput.js';
 import { ScaClassificationBadge } from './ScaClassificationBadge.js';
 
@@ -48,6 +49,9 @@ export function ScaEvaluationForm({
   const [tastingNotes, setTastingNotes] = useState<string>(
     existingEvaluation?.tastingNotes ?? ''
   );
+  const [photoUrls, setPhotoUrls] = useState<string[]>(
+    existingEvaluation?.photoUrls ?? []
+  );
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -56,10 +60,12 @@ export function ScaEvaluationForm({
       setAttributes({ ...existingEvaluation.attributes });
       setDefects({ ...existingEvaluation.defects });
       setTastingNotes(existingEvaluation.tastingNotes ?? '');
+      setPhotoUrls(existingEvaluation.photoUrls ?? []);
     } else {
       setAttributes({ ...DEFAULT_SCA_ATTRIBUTES });
       setDefects({ ...DEFAULT_SCA_DEFECTS });
       setTastingNotes('');
+      setPhotoUrls([]);
     }
     setConfirmDelete(false);
   }, [existingEvaluation]);
@@ -77,6 +83,7 @@ export function ScaEvaluationForm({
         attributes,
         defects,
         ...(tastingNotes.trim() ? { tastingNotes: tastingNotes.trim() } : {}),
+        ...(photoUrls.length > 0 ? { photoUrls } : {}),
       });
     } catch (err) {
       setFormError(
@@ -260,6 +267,15 @@ export function ScaEvaluationForm({
         <div className="mt-1 text-right text-[11px] tabular-nums text-[#7a6457]">
           {tastingNotes.length}/400
         </div>
+      </div>
+
+      <div className="rounded-2xl border border-[#e7ddd2] bg-white p-3.5">
+        <PhotoAttachmentField
+          photos={photoUrls}
+          onChange={setPhotoUrls}
+          helperText={t.ui.photos.evaluationHelper}
+          disabled={submitting}
+        />
       </div>
 
       {/* Sticky real-time SCA score footer */}

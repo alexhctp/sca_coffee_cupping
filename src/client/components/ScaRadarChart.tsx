@@ -11,6 +11,7 @@ import { useI18n } from '../i18n/I18nContext.js';
 interface ScaRadarChartProps {
   aggregate: CommunityAggregate;
   myAttributes?: ScaAttributes | null;
+  compact?: boolean;
 }
 
 const SIZE = 320;
@@ -47,7 +48,11 @@ function buildPolygonPoints(values: number[]): string {
     .join(' ');
 }
 
-export function ScaRadarChart({ aggregate, myAttributes }: ScaRadarChartProps) {
+export function ScaRadarChart({
+  aggregate,
+  myAttributes,
+  compact = false,
+}: ScaRadarChartProps) {
   const { locale, t } = useI18n();
   const attributes = getLocalizedScaAttributes(locale);
   const count = attributes.length;
@@ -62,7 +67,9 @@ export function ScaRadarChart({ aggregate, myAttributes }: ScaRadarChartProps) {
     <div className="flex flex-col items-center">
       <svg
         viewBox={`0 0 ${SIZE} ${SIZE}`}
-        className="w-full max-w-[320px] h-auto overflow-visible"
+        className={`block w-full h-auto overflow-visible ${
+          compact ? 'max-w-[162px] sm:max-w-[214px]' : 'max-w-[320px]'
+        }`}
         role="img"
         aria-labelledby="sca-radar-title sca-radar-desc"
       >
@@ -204,7 +211,11 @@ export function ScaRadarChart({ aggregate, myAttributes }: ScaRadarChartProps) {
       </svg>
 
       {/* Legend */}
-      <div className="mt-1 flex flex-wrap items-center justify-center gap-4 text-xs text-[#5d493e]">
+      <div
+        className={`flex flex-wrap items-center justify-center gap-3 text-[#5d493e] ${
+          compact ? 'mt-0.5 text-[11px]' : 'mt-1 text-xs'
+        }`}
+      >
         <span className="inline-flex items-center gap-1.5">
           <span
             aria-hidden="true"

@@ -5,7 +5,11 @@ import {
   resolveLocale,
   type Locale,
 } from '../shared/i18n/index.js';
-import { createCoffeeRouter, type DevvitRequestContext } from './routes/coffeeRoutes.js';
+import {
+  createCoffeeRouter,
+  type DevvitRequestContext,
+  type MediaClientLike,
+} from './routes/coffeeRoutes.js';
 import { createInternalRouter } from './routes/internalRoutes.js';
 import {
   CoffeeRepository,
@@ -21,11 +25,12 @@ export interface ServerAppDeps {
   getSubredditLocale?: () => Promise<Locale>;
   redis: RedisClientLike;
   reddit: RedditClientLike;
+  media?: MediaClientLike;
 }
 
 export function createExpressApp(deps: ServerAppDeps): Express {
   const app = express();
-  app.use(express.json({ limit: '100kb' }));
+  app.use(express.json({ limit: '6mb' }));
   app.use(express.urlencoded({ extended: true }));
 
   const repository = new CoffeeRepository(deps.redis);
@@ -40,6 +45,7 @@ export function createExpressApp(deps: ServerAppDeps): Express {
       getSubredditLocale,
       repository,
       redditService,
+      ...(deps.media ? { media: deps.media } : {}),
     })
   );
 

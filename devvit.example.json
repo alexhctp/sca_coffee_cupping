@@ -16,6 +16,7 @@
     "entry": "index.cjs"
   },
   "permissions": {
+    "media": true,
     "redis": true,
     "reddit": {
       "enable": true,
